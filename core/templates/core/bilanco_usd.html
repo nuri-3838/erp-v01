@@ -31,6 +31,8 @@
   <span class="etiket">Pasif (USD):</span> <span class="deger">{{ bilanco.pasif_toplam|tr_para }}</span>
 </div>
 
+{% include "core/_acilim_arac.html" %}
+
 <h2 class="etiket">Aktif (Varlıklar) — USD</h2>
 <div class="tablo-kapsayici">
 <table>
@@ -39,8 +41,12 @@
     {% for g in bilanco.aktif %}
       <tr class="grup"><th colspan="2">{{ g.ad }}</th><th class="sag">{{ g.toplam|tr_para }}</th></tr>
       {% for s in g.satirlar %}
-        <tr><td class="mono">{{ s.kod }}</td><td>{{ s.ad }}</td>
-          <td class="sag {% if s.tutar < 0 %}eksi{% endif %}">{{ s.tutar|tr_para }}</td></tr>
+        <tr class="acilim-ana{% if s.alt %} acilim-var{% endif %}"{% if s.alt %} data-acilim-id="h{{ s.kod }}" data-ust="" data-var="1" data-sifir="0" tabindex="0" role="button" aria-expanded="false"{% endif %}>
+          <td class="mono">{% if s.alt %}<span class="acilim-ikon" aria-hidden="true">▸</span>{% endif %}{% if not s.alt and ekstre_link and s.kod != "—" %}<a href="{% url 'core:hesap_ekstresi' s.kod %}{{ ekstre_qs }}">{{ s.kod }}</a>{% else %}{{ s.kod }}{% endif %}</td>
+          <td>{{ s.ad }}{% if s.fark %}<span class="acilim-fark" title="Ana hesap tutarı alt hesaplar toplamına eşit değil (kontrol uyarısı)">⚠ alt hesaplar toplamıyla fark: {{ s.fark|tr_para }}</span>{% endif %}</td>
+          <td class="sag {% if s.tutar < 0 %}eksi{% endif %}">{{ s.tutar|tr_para }}</td>
+        </tr>
+        {% include "core/_acilim_alt_satirlar.html" with alt=s.alt uc=True %}
       {% endfor %}
     {% endfor %}
   </tbody>
@@ -57,8 +63,12 @@
     {% for g in bilanco.pasif %}
       <tr class="grup"><th colspan="2">{{ g.ad }}</th><th class="sag">{{ g.toplam|tr_para }}</th></tr>
       {% for s in g.satirlar %}
-        <tr><td class="mono">{{ s.kod }}</td><td>{{ s.ad }}</td>
-          <td class="sag {% if s.tutar < 0 %}eksi{% endif %}">{{ s.tutar|tr_para }}</td></tr>
+        <tr class="acilim-ana{% if s.alt %} acilim-var{% endif %}"{% if s.alt %} data-acilim-id="h{{ s.kod }}" data-ust="" data-var="1" data-sifir="0" tabindex="0" role="button" aria-expanded="false"{% endif %}>
+          <td class="mono">{% if s.alt %}<span class="acilim-ikon" aria-hidden="true">▸</span>{% endif %}{% if not s.alt and ekstre_link and s.kod != "—" %}<a href="{% url 'core:hesap_ekstresi' s.kod %}{{ ekstre_qs }}">{{ s.kod }}</a>{% else %}{{ s.kod }}{% endif %}</td>
+          <td>{{ s.ad }}{% if s.fark %}<span class="acilim-fark" title="Ana hesap tutarı alt hesaplar toplamına eşit değil (kontrol uyarısı)">⚠ alt hesaplar toplamıyla fark: {{ s.fark|tr_para }}</span>{% endif %}</td>
+          <td class="sag {% if s.tutar < 0 %}eksi{% endif %}">{{ s.tutar|tr_para }}</td>
+        </tr>
+        {% include "core/_acilim_alt_satirlar.html" with alt=s.alt uc=True %}
       {% endfor %}
     {% endfor %}
   </tbody>

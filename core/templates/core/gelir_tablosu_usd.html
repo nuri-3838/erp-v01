@@ -25,15 +25,18 @@
     <b>{{ gt.haric_tl|tr_para }} TL</b>. İlgili fişlere USD kuru girilince USD gelir tablosuna yansır.</div>
 {% endif %}
 
+{% include "core/_acilim_arac.html" %}
+
 <div class="tablo-kapsayici">
 <table>
   <thead><tr><th>Kalem</th><th class="sag">Tutar (USD)</th></tr></thead>
   <tbody>
     {% for s in gt.satirlar %}
-      <tr class="{% if s.etiket == 'DÖNEM NET KÂRI' %}sonuc{% elif s.ara %}ara{% endif %}">
-        <td>{% if s.isaret %}{{ s.isaret }} {% endif %}{{ s.etiket }}</td>
+      <tr class="{% if s.etiket == 'DÖNEM NET KÂRI' %}sonuc{% elif s.ara %}ara{% endif %}{% if s.alt %} acilim-var{% endif %}"{% if s.alt %} data-acilim-id="k{{ s.kalem }}" data-ust="" data-var="1" data-sifir="0" tabindex="0" role="button" aria-expanded="false"{% endif %}>
+        <td>{% if s.alt %}<span class="acilim-ikon" aria-hidden="true">▸</span>{% endif %}{% if s.isaret %}{{ s.isaret }} {% endif %}{{ s.etiket }}{% if s.fark %}<span class="acilim-fark" title="Kalem tutarı hesaplar toplamına eşit değil (kontrol uyarısı)">⚠ hesaplar toplamıyla fark: {{ s.fark|tr_para }}</span>{% endif %}</td>
         <td class="sag {% if s.tutar < 0 %}eksi{% endif %}">{{ s.tutar|tr_para }}</td>
       </tr>
+      {% include "core/_acilim_alt_satirlar.html" with alt=s.alt uc=False %}
     {% endfor %}
   </tbody>
 </table>

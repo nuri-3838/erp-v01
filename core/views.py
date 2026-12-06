@@ -839,6 +839,13 @@ def hesap_ekstresi(request, hesap_kodu):
     return render(request, "core/hesap_ekstresi.html", {"form": form, "ekstre": eks})
 
 
+def _acilim_baglami(request, baslangic=None, bitis=None):
+    """Bilanço/Gelir Tablosu alt hesap açılımı: yaprak hesap kodu → hesap ekstresi bağlantısı (ekstre 'mizan' ekran yetkisi ister; yoksa düz metin) +
+    gelir tablosunda ekstre aynı dönemle açılır."""
+    qs = f"?baslangic={baslangic:%Y-%m-%d}&bitis={bitis:%Y-%m-%d}" if (baslangic and bitis) else ""
+    return {"ekstre_link": ekran_gorebilir(request.user, "mizan"), "ekstre_qs": qs}
+
+
 def _bilanco_tarihi(request):
     """Bilanço TEK tarih (anlık durum). Varsayılan: bugün."""
     form = BilancoTarihForm(request.GET or None)
@@ -853,14 +860,14 @@ def _bilanco_tarihi(request):
 @ekran_gerekli("bilanco")
 def bilanco_gorunum(request):
     form, t = _bilanco_tarihi(request)
-    return render(request, "core/bilanco.html", {"form": form, "bilanco": bilanco(t)})
+    return render(request, "core/bilanco.html", {"form": form, "bilanco": bilanco(t), **_acilim_baglami(request)})
 
 
 @ekran_gerekli("gelir_tablosu")
 def gelir_tablosu_gorunum(request):
     form, b, s = _tarih_araligi(request)
     return render(request, "core/gelir_tablosu.html",
-                  {"form": form, "gt": gelir_tablosu(b, s)})
+                  {"form": form, "gt": gelir_tablosu(b, s), **_acilim_baglami(request, b, s)})
 
 
 @ekran_gerekli("mizan_usd")
@@ -874,14 +881,14 @@ def mizan_usd_gorunum(request):
 def gelir_tablosu_usd_gorunum(request):
     form, b, s = _tarih_araligi(request)
     return render(request, "core/gelir_tablosu_usd.html",
-                  {"form": form, "gt": gelir_tablosu_usd(b, s)})
+                  {"form": form, "gt": gelir_tablosu_usd(b, s), **_acilim_baglami(request, b, s)})
 
 
 @ekran_gerekli("bilanco_usd")
 def bilanco_usd_gorunum(request):
     form, t = _bilanco_tarihi(request)
     return render(request, "core/bilanco_usd.html",
-                  {"form": form, "bilanco": bilanco_usd(t)})
+                  {"form": form, "bilanco": bilanco_usd(t), **_acilim_baglami(request)})
 
 
 # --- Ayarlar modülü (yalnızca yönetici) ------------------------------------

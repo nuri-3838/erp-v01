@@ -1,0 +1,12 @@
+{% load core_extras %}{% comment %}Alt hesap açılımı satırları. Bağlam: alt (düz satır listesi, bkz. rapor_acilim.duz_satirlar), uc (True = Hesap/Hesap Adı/Tutar 3 sütun [bilanço]; yoksa Kalem/Tutar 2 sütun [gelir tablosu]),
+ekstre_link (kullanıcı ekstreye girebilir mi), ekstre_qs ("?baslangic=..&bitis=.." ya da boş). Satırlar varsayılan `hidden` (kapalı); davranış _acilim_arac.html.{% endcomment %}{% for a in alt %}
+<tr class="acilim-alt{% if a.var %} acilim-var{% endif %}{% if a.dogrudan %} acilim-dogrudan{% endif %}" data-acilim-id="{{ a.id }}" data-ust="{{ a.ust }}" data-var="{% if a.var %}1{% else %}0{% endif %}" data-sifir="{% if a.sifir %}1{% else %}0{% endif %}" hidden{% if a.var %} tabindex="0" role="button" aria-expanded="false"{% endif %}>
+  {% if uc %}
+  <td class="mono" style="padding-left:calc(.7rem + {{ a.derinlik }} * 1.1rem)"><span class="acilim-ikon{% if not a.var %} bos{% endif %}" aria-hidden="true">▸</span>{% if a.yaprak and ekstre_link %}<a href="{% url 'core:hesap_ekstresi' a.kod %}{{ ekstre_qs }}">{{ a.kod }}</a>{% else %}{{ a.kod }}{% endif %}</td>
+  <td>{{ a.ad }}</td>
+  <td class="sag {% if a.tutar < 0 %}eksi{% endif %}">{{ a.tutar|tr_para }}</td>
+  {% else %}
+  <td style="padding-left:calc(.7rem + {{ a.derinlik }} * 1.1rem)"><span class="acilim-ikon{% if not a.var %} bos{% endif %}" aria-hidden="true">▸</span>{% if a.kod %}<span class="mono">{% if a.yaprak and ekstre_link %}<a href="{% url 'core:hesap_ekstresi' a.kod %}{{ ekstre_qs }}">{{ a.kod }}</a>{% else %}{{ a.kod }}{% endif %}</span> {% endif %}{{ a.ad }}</td>
+  <td class="sag {% if a.tutar < 0 %}eksi{% endif %}">{{ a.tutar|tr_para }}</td>
+  {% endif %}
+</tr>{% endfor %}

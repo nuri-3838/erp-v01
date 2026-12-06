@@ -1,0 +1,77 @@
+{% comment %}
+Ortak: Bilanço / Gelir Tablosu (TL + USD) alt hesap açılımı — araç çubuğu (Tümünü aç/kapat, "Sıfır bakiyeleri göster") + TEK ortak JS/CSS.
+Satır sözleşmesi (bkz. _acilim_alt_satirlar.html, rapor_acilim.py): tr[data-acilim-id] açılabilir/alt satır, data-ust = üst satır id'si (boş = üst düzey, hep görünür),
+data-var="1" = altı olan (tıklanınca açılır), data-sifir="1" = kendisi ve altı 0 bakiyeli (varsayılan gizli). Sayfa ilk açılışta KAPALI (mevcut görünüm); JS yoksa alt satırlar `hidden` kalır.
+Kullanım: sayfada bir kez {% include "core/_acilim_arac.html" %} (tablolardan ÖNCE de olabilir; JS DOM hazır olunca bağlanır).
+{% endcomment %}
+<div class="acilim-arac" id="acilim-arac">
+  <button type="button" class="dugme-ikincil" data-acilim="ac">⊞ Tümünü aç</button>
+  <button type="button" class="dugme-ikincil" data-acilim="kapat">⊟ Tümünü kapat</button>
+  <label class="acilim-sifir"><input type="checkbox" id="acilim-sifir"> Sıfır bakiyeleri göster</label>
+  <span class="yardim">Satıra tıklayınca bağlı alt hesaplar açılır; yaprak hesap kodu ekstreye gider.</span>
+</div>
+<style>
+  .acilim-arac { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; margin:.4rem 0 .8rem; }
+  .acilim-arac .dugme-ikincil { padding:.3rem .8rem; border-radius:8px; cursor:pointer; }
+  .acilim-sifir { display:inline-flex; gap:.35rem; align-items:center; font-weight:500; cursor:pointer; }
+  tr.acilim-var { cursor:pointer; }
+  tr.acilim-var:hover td { background:rgba(240,124,0,.07); }
+  tr.acilim-var:focus-visible { outline:2px solid var(--turuncu); outline-offset:-2px; }
+  tr.acilim-alt td { font-size:.92em; background:rgba(21,41,77,.025); }
+  tr.acilim-alt.acilim-dogrudan td { font-style:italic; color:var(--metin-soluk); }
+  tr.acilim-alt[hidden] { display:none; }
+  .acilim-ikon { display:inline-block; width:1.1em; color:var(--metin-soluk); font-size:.85em; }
+  .acilim-ikon.bos { visibility:hidden; }
+  .acilim-fark { margin-left:.5rem; font-size:.8rem; font-weight:700; color:var(--hata); white-space:nowrap; }
+  .acilim-alt a { color:inherit; text-decoration:underline dotted; }
+</style>
+<script>
+(function () {
+  function baslat() {
+    var satirlar = Array.prototype.slice.call(document.querySelectorAll('tr[data-acilim-id]'));
+    if (!satirlar.length) { var ar = document.getElementById('acilim-arac'); if (ar) ar.hidden = true; return; }   // hiç alt hesap yok: araç çubuğu gizli
+    var byId = {}, acik = {}, sifirGoster = false;
+    satirlar.forEach(function (r) { byId[r.getAttribute('data-acilim-id')] = r; });
+    function ustler(r) {                                              // üst satırlar zinciri
+      var z = [], p = r.getAttribute('data-ust');
+      while (p) { z.push(p); var pr = byId[p]; p = pr ? pr.getAttribute('data-ust') : ''; }
+      return z;
+    }
+    function uygula() {
+      satirlar.forEach(function (r) {
+        var ust = r.getAttribute('data-ust') || '';
+        var id = r.getAttribute('data-acilim-id');
+        if (r.getAttribute('data-var') === '1') {
+          r.setAttribute('aria-expanded', acik[id] ? 'true' : 'false');
+          var ik = r.querySelector('.acilim-ikon'); if (ik) ik.textContent = acik[id] ? '▾' : '▸';
+        }
+        if (!ust) { r.hidden = false; return; }                       // üst düzey satır hep görünür
+        var goster = ustler(r).every(function (p) { return acik[p]; });
+        if (goster && !sifirGoster && r.getAttribute('data-sifir') === '1') goster = false;
+        r.hidden = !goster;
+      });
+    }
+    function degistir(r) { var id = r.getAttribute('data-acilim-id'); acik[id] = !acik[id]; uygula(); }
+    document.addEventListener('click', function (e) {
+      if (e.target.closest('a, button, input, label')) return;      // yaprak kod bağlantısı satırı açıp kapatmaz
+      var r = e.target.closest('tr.acilim-var');
+      if (r && r.hasAttribute('data-acilim-id')) degistir(r);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var r = e.target.closest && e.target.closest('tr.acilim-var');
+      if (r && e.target === r) { e.preventDefault(); degistir(r); }
+    });
+    document.querySelector('#acilim-arac [data-acilim="ac"]').addEventListener('click', function () {
+      satirlar.forEach(function (r) { if (r.getAttribute('data-var') === '1') acik[r.getAttribute('data-acilim-id')] = true; });
+      uygula();
+    });
+    document.querySelector('#acilim-arac [data-acilim="kapat"]').addEventListener('click', function () { acik = {}; uygula(); });
+    var kutu = document.getElementById('acilim-sifir');
+    kutu.addEventListener('change', function () { sifirGoster = kutu.checked; uygula(); });
+    sifirGoster = kutu.checked;                                        // tarayıcı formu geri yüklemiş olabilir
+    uygula();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', baslat); else baslat();
+})();
+</script>

@@ -17,6 +17,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from core.models import HesapPlani, YevmiyeSatir
+from core.services import rapor_acilim
 
 SIFIR = Decimal("0.00")
 
@@ -350,6 +351,8 @@ class BilancoSatir:
     kod: str
     ad: str
     tutar: Decimal
+    alt: list = field(default_factory=list)    # alt hesap açılımı düz satırları (bkz. rapor_acilim); alt hesapsızsa boş
+    fark: Decimal | None = None                # ana satır tutarı ≠ alt hesaplar toplamı ise fark (kontrol uyarısı)
 
 
 @dataclass
@@ -407,11 +410,15 @@ def bilanco(tarih=None) -> Bilanco:
     """Canlı bilanço (TL) — BELİRLİ BİR TARİHTEKİ anlık durum (açılıştan o tarihe
     kümülatif). Aktif = Pasif; dönem sonucu Özkaynaklar'a eklenir."""
     tarih = tarih or tr_bugun()
+    har = _hareketler(None, tarih)
     satirlar = [
         (o["kod"], o["ad"], o["grup"], o["kalem"], o["borc"] - o["alacak"])
-        for o in _ana_topla(_hareketler(None, tarih))
+        for o in _ana_topla(har)
     ]
     aktif, pasif, donem = _bilanco_kur(satirlar)
+    agac = rapor_acilim.agac_kur({h["kod"]: h["borc"] - h["alacak"] for h in har})      # aynı sorgu; alt hesap açılımı
+    rapor_acilim.bilanco_ekle(aktif, 1, agac)
+    rapor_acilim.bilanco_ekle(pasif, -1, agac)
     return Bilanco(tarih, aktif, pasif, donem)
 
 
@@ -424,6 +431,9 @@ class GelirSatir:
     tutar: Decimal
     ara: bool = False
     isaret: str = ""
+    kalem: str = ""                            # rapor kalemi harfi (A..J; '*' = yansıtılmamış maliyet ve diğer); ara toplamlarda boş
+    alt: list = field(default_factory=list)    # hesap açılımı düz satırları (bkz. rapor_acilim)
+    fark: Decimal | None = None                # kalem tutarı ≠ hesaplar toplamı ise fark (kontrol uyarısı)
 
 
 def _donem_sonucu(rolled_har) -> Decimal:
@@ -443,43 +453,60 @@ def _gelir_rows(alacak_net, borc_net, donem_sonucu):
     gösterilir; böylece gelir tablosu net kârı ile bilanço dönem sonucu HER ZAMAN tutar."""
     rows: list[GelirSatir] = []
     A = alacak_net("A")
-    rows.append(GelirSatir("A. Brüt Satışlar", A, isaret="+"))
+    rows.append(GelirSatir("A. Brüt Satışlar", A, isaret="+", kalem="A"))
     B = borc_net("B")
-    rows.append(GelirSatir("B. Satış İndirimleri (-)", B, isaret="-"))
+    rows.append(GelirSatir("B. Satış İndirimleri (-)", B, isaret="-", kalem="B"))
     net_satislar = A - B
     rows.append(GelirSatir("Net Satışlar", net_satislar, ara=True))
     C = borc_net("C")
-    rows.append(GelirSatir("C. Satışların Maliyeti (-)", C, isaret="-"))
+    rows.append(GelirSatir("C. Satışların Maliyeti (-)", C, isaret="-", kalem="C"))
     brut = net_satislar - C
     rows.append(GelirSatir("BRÜT SATIŞ KÂRI", brut, ara=True))
     D = borc_net("D")
-    rows.append(GelirSatir("D. Faaliyet Giderleri (-)", D, isaret="-"))
+    rows.append(GelirSatir("D. Faaliyet Giderleri (-)", D, isaret="-", kalem="D"))
     faaliyet = brut - D
     rows.append(GelirSatir("FAALİYET KÂRI", faaliyet, ara=True))
     E = alacak_net("E")
-    rows.append(GelirSatir("E. Diğer Olağan Gelir ve Kârlar", E, isaret="+"))
+    rows.append(GelirSatir("E. Diğer Olağan Gelir ve Kârlar", E, isaret="+", kalem="E"))
     F = borc_net("F")
-    rows.append(GelirSatir("F. Diğer Olağan Gider ve Zararlar (-)", F, isaret="-"))
+    rows.append(GelirSatir("F. Diğer Olağan Gider ve Zararlar (-)", F, isaret="-", kalem="F"))
     G = borc_net("G")
-    rows.append(GelirSatir("G. Finansman Giderleri (-)", G, isaret="-"))
+    rows.append(GelirSatir("G. Finansman Giderleri (-)", G, isaret="-", kalem="G"))
     olagan = faaliyet + E - F - G
     rows.append(GelirSatir("OLAĞAN KÂR", olagan, ara=True))
     H = alacak_net("H")
-    rows.append(GelirSatir("H. Olağandışı Gelir ve Kârlar", H, isaret="+"))
+    rows.append(GelirSatir("H. Olağandışı Gelir ve Kârlar", H, isaret="+", kalem="H"))
     I = borc_net("I")
-    rows.append(GelirSatir("I. Olağandışı Gider ve Zararlar (-)", I, isaret="-"))
+    rows.append(GelirSatir("I. Olağandışı Gider ve Zararlar (-)", I, isaret="-", kalem="I"))
     donem_kari = olagan + H - I
     rows.append(GelirSatir("DÖNEM KÂRI", donem_kari, ara=True))
     J = borc_net("J")
-    rows.append(GelirSatir("J. Dönem Kârı Vergi Karşılığı (-)", J, isaret="-"))
+    rows.append(GelirSatir("J. Dönem Kârı Vergi Karşılığı (-)", J, isaret="-", kalem="J"))
     net6 = donem_kari - J
     yansitilmamis = donem_sonucu - net6
     if yansitilmamis != SIFIR:
         rows.append(GelirSatir("Vergi Sonrası Kâr (6'lı hesaplar)", net6, ara=True))
         rows.append(GelirSatir(
-            "Yansıtılmamış maliyet ve diğer (7/A vb.)", yansitilmamis, isaret="±"))
+            "Yansıtılmamış maliyet ve diğer (7/A vb.)", yansitilmamis, isaret="±", kalem="*"))
     rows.append(GelirSatir("DÖNEM NET KÂRI", donem_sonucu, ara=True))
     return rows, donem_sonucu
+
+
+GELIR_KALEMLERI = "ABCDEFGHIJ"
+
+
+def _gelir_kalem_ana(ana_satirlar) -> dict:
+    """[(ana kod, grup, kalem)] → {kalem harfi: [ana kodlar]}: A..J satırlarına giren GELIR_TABLOSU hesapları; '*' = standart 6'lı satırlara girmeyen sonuç hesapları
+    (7xx MALIYET + kalemsiz) → 'Yansıtılmamış maliyet ve diğer' satırının açılımı (bkz. _gelir_rows)."""
+    sonuc = {}
+    for kod, grup, kalem in ana_satirlar:
+        if grup == HesapPlani.RaporGrubu.BILANCO:
+            continue
+        if grup == HesapPlani.RaporGrubu.GELIR_TABLOSU and kalem in GELIR_KALEMLERI:
+            sonuc.setdefault(kalem, []).append(kod)
+        else:
+            sonuc.setdefault("*", []).append(kod)
+    return sonuc
 
 
 @dataclass
@@ -500,7 +527,8 @@ def gelir_tablosu(baslangic=None, bitis=None) -> GelirTablosu:
     """Canlı gelir tablosu (TL). Bölümler hesap planından (rapor_kalemi A..J) türetilir;
     DÖNEM NET KÂRI = bilanço dönem sonucu (tüm sonuç hesapları) → iki rapor hep tutar."""
     baslangic, bitis = _varsayilan(baslangic, bitis)
-    rolled = _ana_topla(_hareketler(baslangic, bitis))
+    har = _hareketler(baslangic, bitis)
+    rolled = _ana_topla(har)
     kalem = {}
     for o in rolled:
         if o["grup"] == HesapPlani.RaporGrubu.GELIR_TABLOSU:
@@ -517,6 +545,8 @@ def gelir_tablosu(baslangic=None, bitis=None) -> GelirTablosu:
         return (t["borc"] - t["alacak"]) if t else SIFIR
 
     rows, net = _gelir_rows(alacak_net, borc_net, _donem_sonucu(rolled))
+    kalem_ana = _gelir_kalem_ana([(o["kod"], o["grup"], o["kalem"]) for o in rolled])
+    rapor_acilim.gelir_ekle(rows, kalem_ana, rapor_acilim.agac_kur({h["kod"]: h["borc"] - h["alacak"] for h in har}))
     return GelirTablosu(baslangic, bitis, rows, net)
 
 
@@ -549,6 +579,7 @@ class MizanUSD:
     bitis: datetime.date
     satirlar: list
     haric_tl: Decimal     # kur_usd'si girilmemiş fişlerin USD'ye giremeyen tutarı (TL)
+    hesap: dict = field(default_factory=dict)   # {hesap_kodu: USD net (borç − alacak)} — alt hesap açılımı için (ana roll-up'tan ÖNCE, aynı sorgudan)
 
     @property
     def toplam_borc(self) -> Decimal:
@@ -587,6 +618,7 @@ def mizan_usd(baslangic=None, bitis=None, kumulatif=False) -> MizanUSD:
     else:
         baslangic, bitis = _varsayilan(baslangic, bitis)
     acc: dict[str, dict] = {}       # ANA hesap koduna göre (roll-up)
+    hesap_usd: dict[str, Decimal] = {}   # HESAP bazında USD net (alt hesap açılımı); toplamı acc ile aynı gruplardan
     haric = SIFIR
 
     # Ağır iş DB'de: (hesap, fiş USD kuru) bazında TL borç/alacak toplamı tek sorguda
@@ -612,6 +644,7 @@ def mizan_usd(baslangic=None, bitis=None, kumulatif=False) -> MizanUSD:
             d = acc[ana] = dict(ub=SIFIR, ua=SIFIR)
         d["ub"] += tb / kur
         d["ua"] += ta / kur
+        hesap_usd[g["hesap_id"]] = hesap_usd.get(g["hesap_id"], SIFIR) + (tb - ta) / kur
 
     metalar = {x.hesap_kodu: x for x in
                HesapPlani.objects.filter(hesap_kodu__in=list(acc))}
@@ -622,7 +655,7 @@ def mizan_usd(baslangic=None, bitis=None, kumulatif=False) -> MizanUSD:
                       v["ub"], v["ua"])
         for kod, v in sorted(acc.items())
     ]
-    return MizanUSD(baslangic, bitis, satirlar, haric)
+    return MizanUSD(baslangic, bitis, satirlar, haric, hesap_usd)
 
 
 # ---------------------------------------------------------------------------
@@ -659,6 +692,9 @@ def bilanco_usd(tarih=None) -> BilancoUSD:
         for s in m.satirlar
     ]
     aktif, pasif, donem = _bilanco_kur(satirlar)
+    agac = rapor_acilim.agac_kur(m.hesap)
+    rapor_acilim.bilanco_ekle(aktif, 1, agac)
+    rapor_acilim.bilanco_ekle(pasif, -1, agac)
     return BilancoUSD(tarih, aktif, pasif, donem, m.haric_tl)
 
 
@@ -702,4 +738,6 @@ def gelir_tablosu_usd(baslangic=None, bitis=None) -> GelirTablosuUSD:
         return (t["borc"] - t["alacak"]) if t else SIFIR
 
     rows, net = _gelir_rows(alacak_net, borc_net, donem)
+    kalem_ana = _gelir_kalem_ana([(s.hesap_kodu, s.grup, s.kalem) for s in m.satirlar])
+    rapor_acilim.gelir_ekle(rows, kalem_ana, rapor_acilim.agac_kur(m.hesap))
     return GelirTablosuUSD(m.baslangic, m.bitis, rows, net, m.haric_tl)
