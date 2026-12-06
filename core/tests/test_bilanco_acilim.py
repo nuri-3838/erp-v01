@@ -149,6 +149,19 @@ class AgacVeBilancoTest(AcilimTemel):
         rapor_acilim.bilanco_ekle([g2], -1, agac)
         self.assertIsNone(g2.satirlar[0].fark)
 
+    def test_usd_ondalik_gurultusu_sahte_fark_uyarisi_uretmez(self):
+        """Canlıda yakalanan hata: USD tam hassasiyetli bölme toplamları 1e-22 farkla çıkıyor → her ana satırda 'fark: 0,00' uyarısı çıkıyordu."""
+        from core.services.raporlar import BilancoGrup
+        ucte_bir = -(Dc(1) / Dc(3))
+        agac = rapor_acilim.agac_kur({"320.10.0001": ucte_bir, "320.10.0002": ucte_bir, "320.10.0003": ucte_bir})
+        self.assertNotEqual(agac["320"].toplam, Dc(-1))                                              # gürültü gerçekten var (…9999)
+        g = BilancoGrup("KVYK", "x", [BilancoSatir("320", "SATICILAR", Dc(1))])
+        rapor_acilim.bilanco_ekle([g], -1, agac)
+        self.assertIsNone(g.satirlar[0].fark)
+        g2 = BilancoGrup("KVYK", "x", [BilancoSatir("320", "SATICILAR", Dc("1.01"))])                  # gerçek kuruş farkı yine uyarır
+        rapor_acilim.bilanco_ekle([g2], -1, agac)
+        self.assertEqual(g2.satirlar[0].fark, Dc("0.01"))
+
     def test_donem_sonucu_satirinda_acilim_yok(self):
         b = bilanco(T)
         ozk = next(g for g in b.pasif if g.kod == "OZK")

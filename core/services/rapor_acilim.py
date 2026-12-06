@@ -20,6 +20,14 @@ from core.models import HesapPlani
 
 SIFIR = Decimal("0.00")
 KAYIP_AD = "(hesap planında yok)"
+KURUS = Decimal("0.01")
+
+
+def _fark(raporlanan: Decimal, agac_toplami: Decimal):
+    """İki tutar arasındaki fark KURUŞ (2 hane) hassasiyetinde; 0 ise None. USD'de her satır kendi kuruyla bölündüğü için (tam hassasiyetli Decimal) toplam
+    sırası 1e-22 mertebesinde gürültü bırakır — bu GERÇEK bir fark değildir, uyarı vermemeli."""
+    f = (raporlanan - agac_toplami).quantize(KURUS)
+    return f if f != 0 else None
 
 
 @dataclass
@@ -95,8 +103,7 @@ def bilanco_ekle(gruplar, isaret: int, agac: dict) -> None:
             if kok is None:                    # "—" (dönem sonucu) ya da hareketsiz ana satır
                 continue
             s.alt = ana_alt_satirlar(kok, isaret)
-            fark = s.tutar - isaret * kok.toplam
-            s.fark = fark if fark != 0 else None
+            s.fark = _fark(s.tutar, isaret * kok.toplam)
 
 
 def gelir_ekle(satirlar, kalem_ana: dict, agac: dict) -> None:
@@ -110,5 +117,4 @@ def gelir_ekle(satirlar, kalem_ana: dict, agac: dict) -> None:
         if not kokler:
             continue
         s.alt = duz_satirlar(kokler, isaret, 1, f"k{s.kalem}")
-        fark = s.tutar - sum((isaret * k.toplam for k in kokler), SIFIR)
-        s.fark = fark if fark != 0 else None
+        s.fark = _fark(s.tutar, sum((isaret * k.toplam for k in kokler), SIFIR))
