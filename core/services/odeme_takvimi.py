@@ -11,7 +11,7 @@ VADE PLANI (2026-11-02): faturada vade planı varsa açık kalan plan satırlar�
 VERİLEN ÇEK MAHSUBU (2026-11-02): döviz cariye verilen TL çek "ara hesapta" (159.x) bekler, cari borcunu düşürmez; çek zaten kendi vadesinde CEK_VERILEN çıkışıdır → aynı borç ikinci kez çıkış sayılmasın diye o carinin
 alış faturası açık kalanından çek toplamı (TL, bugünkü kur) en erken vadeden başlayarak düşülür (çek < borç ise yalnız fark kalır; çek ≥ borç ise fatura satırı çıkmaz). Mutabakatta ayrı neden satırı.
 DAMGA ödemesi eşleştirmesi (2026-11-02): kaynağa bakılmaz; "DAMGA VERGİSİ MUHTASAR|KDV1|KDV2 AA/YYYY" açıklaması satırda (banka) ya da fiş başlığında (kredi kartı) olabilir.
-Mutabakat: takvim toplamı ilgili hesap bakiyeleriyle (320, 309 KK, 103, 360/361, 336, 300) cari/kart/hesap bazında karşılaştırılır; fark kalem kalem listelenir."""
+Mutabakat: takvim toplamı ilgili hesap bakiyeleriyle (320, 309 KK, verilen çek/senet hesapları [çek/senet hesap ayarı: verilen çek 321.01.0002, verilen senet 321.01.0001; eski 103 de okunur], 360/361, 336, 300) cari/kart/hesap bazında karşılaştırılır; fark kalem kalem listelenir."""
 from __future__ import annotations
 
 from core.tarih import tr_bugun
@@ -23,7 +23,7 @@ from decimal import Decimal
 
 from django.db.models import Q
 
-from core.models import Cari, CekSenet, Fatura, HesapPlani, Kredi, KrediKarti, KrediTaksit, ResmiTatil, YevmiyeSatir
+from core.models import Cari, CekHesapAyari, CekSenet, Fatura, HesapPlani, Kredi, KrediKarti, KrediTaksit, ResmiTatil, YevmiyeSatir
 from core.services import fatura_odeme, finans_ozet, kk_donem, raporlar
 from core.services.cari import vade_hesapla  # noqa: F401  (FIFO vadesi fatura_odeme içinde çözülür)
 
@@ -205,6 +205,20 @@ def _cek_satirlari(bugun, kurlar) -> list:
                                baslik=f"{c.get_tip_display()} — {cari_ad}", aciklama=c.get_durum_display(), belge_no=c.belge_no or "", cari=c.cari if c.cari_id else None,
                                url=(("core:cek_bordro_detay", c.giris_bordrosu_id) if c.giris_bordrosu_id else None)))
     return satirlar
+
+
+def verilen_cek_hesaplari() -> list:
+    """Verilen çek/senet defter hesapları (mutabakat): ESKİ ``103`` (alt hesaplar dahil — taşıma öncesi/kalan satırlar) + çek/senet hesap ayarındaki ``verilen_cek`` (2026-12-07'den
+    itibaren 321.01.0002) ve ``verilen_senet`` (321.01.0001); takvimdeki CEK_VERILEN çek VE senedi birlikte kapsar. Bakiye alt hesapları da toplar → bir kod diğerinin ALTINDAYSA
+    (ör. 103.01.0001 zaten 103 altında) tek sayılır (çift toplama yok)."""
+    ayar = CekHesapAyari.objects.filter(pk=1).first()
+    adaylar = ["103"] + [k for k in ((ayar.verilen_cek_id, ayar.verilen_senet_id) if ayar else ()) if k]
+    kodlar = []
+    for k in adaylar:
+        if any(k == o or k.startswith(o + ".") for o in kodlar):
+            continue
+        kodlar = [o for o in kodlar if not o.startswith(k + ".")] + [k]
+    return kodlar
 
 
 def _vergi_grubu(hesap_kodu: str, ad: str):
@@ -487,10 +501,15 @@ def mutabakat(tum, kk_atlanan=()) -> list:
         kal.append({"ad": k.ad, "defter": defter, "takvim": kart_toplam.get(k.ad, SIFIR), "not": nt, "url": ("core:kredi_karti_detay", k.pk)})
     blok("309 — Kredi kartları (ekstre + taksit nakit akışı)", kal, "Defter borcu = harcamanın tamamı (taksit planı dahil); takvim = KK nakit akışı satırları. Fark: ödenmemiş/plansız kısım ya da plan dışı kalan.")
 
-    # 103 Verilen çekler
+    # Verilen çek/senetler (eski 103; 2026-12-07'den itibaren çek/senet hesap ayarındaki verilen çek hesabı 321.01.0002 + verilen senet hesabı)
     ck = _toplam_tl([r for r in satirlar if r["kaynak"] == "CEK_VERILEN"])
-    tl_103, _d = finans_ozet._bakiye("103")                                   # alt hesaplar dahil (raporlar._devir üst hesaba toplar)
-    blok("103 — Verilen çekler", [{"ad": "103.* verilen çekler", "defter": -tl_103, "takvim": ck, "not": "", "url": ("core:hesap_ekstresi", "103")}], "Takvim: durumu 'Verildi' olan verilen çek/senetler (vade bazlı).")
+    kodlar = verilen_cek_hesaplari()
+    tl_verilen = sum((finans_ozet._bakiye(k)[0] for k in kodlar), SIFIR)    # alt hesaplar dahil (raporlar._devir üst hesaba toplar)
+    ayar_cek = CekHesapAyari.objects.filter(pk=1).values_list("verilen_cek_id", flat=True).first()
+    blok("Verilen çek/senetler — " + " · ".join(kodlar),
+         [{"ad": " + ".join(f"{k}.*" for k in kodlar) + " verilen çek/senetler", "defter": -tl_verilen, "takvim": ck, "not": "",
+           "url": ("core:hesap_ekstresi", ayar_cek or kodlar[0])}],
+         "Takvim: durumu 'Verildi' olan verilen çek/senetler (vade bazlı). Defter: çek/senet hesap ayarındaki verilen çek/senet hesapları (+ eski 103).")
 
     # 360/361 vergi / SGK
     kal = []

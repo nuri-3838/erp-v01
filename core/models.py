@@ -2989,7 +2989,7 @@ class CekHesapAyari(TemelModel):
     """Çek/Senet modülü muhasebe hesap eşlemesi — TEKİL ayar kaydı (pk=1).
 
     Her DURUM için çek ve senet AYRI hesaba bağlanır (alınan çek 101 / senet 121;
-    verilen çek 103 / senet 321 gibi). Bordro işlemleri yevmiye fişini bu eşlemeden,
+    verilen çek 321.01.0002 [eskiden 103] / senet 321.01.0001 gibi). Bordro işlemleri yevmiye fişini bu eşlemeden,
     evrak tipine (çek/senet) bakarak üretir. Boş alan = o durum henüz tanımlanmadı.
     """
 
