@@ -115,7 +115,7 @@ MODULLER = (
         Ekran("aday_tipleri", "Tipler", "core:aday_tipleri"),
         Ekran("aday_potansiyelleri", "Potansiyeller", "core:aday_potansiyelleri"),
         Ekran("aday_asamalari", "Aşamalar", "core:aday_asamalari"),
-    )),
+    ), ana_url_adi="core:crm_ozet"),
     Modul("CARILER", "Cariler", (
         Ekran("cariler", "Cariler", "core:cariler"),
         Ekran("cari_yaslandirma", "Yaşlandırma", "core:cari_yaslandirma", grup="Raporlar"),

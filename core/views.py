@@ -122,6 +122,7 @@ from core.services import kasa_hareket as kasa_hareket_servis
 from core.services import banka_hareket as banka_hareket_servis
 from core.services import bordro as bordro_servis
 from core.services import finans_ozet as finans_ozet_servis
+from core.services import crm_ozet as crm_ozet_servis
 from core.services import kdv_mahsup as kdv_servis
 from core.services import stok_ayirma as stok_ayirma_servis
 from core.services import kk_donem as kk_donem_servis
@@ -6609,6 +6610,39 @@ def _aday_duzenlenebilir_kontrol(request, aday):
         messages.error(request, "Bu aday cariye dönüştürülmüş; kaydı salt okunur.")
         return redirect("core:aday_musteri_detay", pk=aday.pk)
     return None
+
+
+@ekran_gerekli("aday_musteriler")
+def crm_ozeti(request):
+    """CRM ÖZETİ (dashboard): ülke bazında her adayın kanal durumu (WhatsApp / e-posta) + son aktivite + sonraki adım + gözden kaçan uyarıları (yalnız okur;
+    seçilen ülke yalnız oturumda tutulur). GET: ulke (id; boş = Tümü; verilmezse oturumdaki son seçim), kapali=1, uyari=<kod>, sirala=adim|son|potansiyel|unvan."""
+    if "ulke" in request.GET:                                         # açık seçim (boş = Tümü) oturuma yazılır
+        ham = (request.GET.get("ulke") or "").strip()
+        ulke_id = int(ham) if ham.isdigit() else None
+        request.session["crm_ozet_ulke"] = ulke_id if ulke_id is not None else ""
+    else:
+        ham = request.session.get("crm_ozet_ulke")
+        ulke_id = ham if isinstance(ham, int) else None
+    kapali = request.GET.get("kapali") == "1"
+    uyari = request.GET.get("uyari") or ""
+    uyari = uyari if uyari in crm_ozet_servis.FILTRE_KODLARI else ""
+    sirala = request.GET.get("sirala") or "adim"
+    sirala = sirala if sirala in crm_ozet_servis.SIRALAMALAR else "adim"
+    o = crm_ozet_servis.ozet(ulke_id, tr_bugun(), kapalilar_dahil=kapali)
+    satirlar = crm_ozet_servis.sirala(crm_ozet_servis.filtrele(o["satirlar"], uyari), sirala)
+
+    def url(**degisen):
+        p = {"ulke": "" if ulke_id is None else ulke_id, "kapali": "1" if kapali else "", "uyari": uyari, "sirala": sirala if sirala != "adim" else ""}
+        p.update(degisen)
+        return "?" + urlencode({k: v for k, v in p.items() if v not in ("", None) or k == "ulke"})
+    return render(request, "core/crm_ozet.html", {
+        "o": o, "satirlar": satirlar, "ulke_id": ulke_id, "kapali": kapali, "uyari": uyari, "sirala": sirala,
+        "uyari_ad": crm_ozet_servis.UYARI_AD.get(uyari) or {"hafta": "Bu hafta yapılacak", "iki_kanal": "İki kanaldan temas"}.get(uyari, ""),
+        "kpi_url": {k: url(uyari=k if k != "toplam" else "") for k in ("toplam", "iki_kanal", "hic_temas_yok", "adim_gecmis", "uzun_sessizlik", "hafta")},
+        "sirala_url": {k: url(sirala=k if k != "adim" else "") for k in crm_ozet_servis.SIRALAMALAR},
+        "filtre_temizle_url": url(uyari=""),
+        "ulke_secili": next((u for u in o["ulkeler"] if u["id"] == ulke_id), None),
+    })
 
 
 @ekran_gerekli("aday_musteriler")

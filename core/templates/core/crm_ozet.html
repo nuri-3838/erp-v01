@@ -1,0 +1,152 @@
+{% extends "core/base.html" %}
+{% load core_extras %}
+{% block baslik %}CRM Özeti · ERP v0.1{% endblock %}
+{% block sayfa_adi %}CRM Özeti{% endblock %}
+
+{% block content %}
+{% comment %}CRM ÖZETİ (yalnız okur). Stil: Finans Özeti'nin fo-* sınıfları (fo-kpi / fo-kart / fo-panel / fo-chip) BİREBİR; bu sayfaya özel olanlar co- öneklidir.
+Tanım renkleri (Tip/Potansiyel/Aşama) aday listesindeki rozet-renk-* ile aynı. Servis: core/services/crm_ozet.py.{% endcomment %}
+<style>
+  .fo-ust { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-bottom:1.1rem; }
+  .fo-ust h1 { margin:0; }
+  .fo-kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(12.5rem,100%),1fr)); gap:.85rem; margin-bottom:1.1rem; }
+  .fo-kart { position:relative; display:flex; gap:.8rem; align-items:flex-start; padding:1rem 1.05rem; border-radius:16px; text-decoration:none; color:inherit;
+    background:#fff; border:1px solid var(--cizgi); box-shadow:var(--golge-sm); overflow:hidden; }
+  a.fo-kart:hover { box-shadow:var(--golge-md); }
+  .fo-kart::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--ac, var(--lacivert-acik)); }
+  .fo-kart.secili { outline:2px solid var(--ac, var(--lacivert-acik)); outline-offset:-2px; }
+  .fo-ikon { flex:0 0 auto; width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-size:1.2rem;
+    background:color-mix(in srgb, var(--ac, var(--lacivert-acik)) 12%, white); }
+  .fo-kart .et { font-size:.72rem; letter-spacing:.05em; text-transform:uppercase; color:var(--metin-soluk); font-weight:600; }
+  .fo-kart .dg { font-size:1.45rem; font-weight:700; line-height:1.15; margin-top:.15rem; font-variant-numeric:tabular-nums; }
+  .fo-kart .alt { font-size:.76rem; color:var(--metin-soluk); margin-top:.25rem; line-height:1.35; }
+  .fo-kart.mavi { --ac:#2f5fb3; } .fo-kart.yesil { --ac:#18915a; } .fo-kart.kirmizi { --ac:#c11539; }
+  .fo-kart.turuncu { --ac:#f07c00; } .fo-kart.mor { --ac:#6a3d9a; }
+  .fo-kart.koyu { --ac:#0f1f3d; background:linear-gradient(135deg,#15294d,#21385f); border-color:transparent; color:#fff; }
+  .fo-kart.koyu .et, .fo-kart.koyu .alt { color:rgba(255,255,255,.7); }
+  .fo-kart.koyu .fo-ikon { background:rgba(255,255,255,.14); }
+  .fo-soluk { color:var(--metin-soluk); }
+  .fo-chipler { display:flex; flex-wrap:wrap; gap:.3rem; margin:.2rem 0 1rem; }
+  .fo-chip { font-size:.72rem; border-radius:999px; padding:.1rem .55rem; background:#eef1f7; color:#4a5568; font-variant-numeric:tabular-nums; }
+
+  .co-filtre { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; }
+  .co-filtre select { min-width:14rem; }
+  .co-filtre label { display:inline-flex; align-items:center; gap:.35rem; font-weight:500; cursor:pointer; }
+  .co-suzgec { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:0 0 .7rem; font-size:.84rem; }
+  .co-tablo th, .co-tablo td { vertical-align:top; }
+  .co-tablo th a { color:inherit; text-decoration:none; white-space:nowrap; }
+  .co-tablo th a:hover { color:var(--turuncu-koyu); }
+  .co-tablo td.nw { white-space:nowrap; }
+  .co-tablo td.akt { min-width:15rem; max-width:22rem; }
+  .co-tablo td.adim { min-width:11rem; max-width:16rem; }
+  .co-tablo td.uyari { min-width:9rem; }
+  .co-tablo td.firma { min-width:14rem; position:sticky; left:0; background:#fff; z-index:1; box-shadow:1px 0 0 var(--cizgi); }
+  .co-tablo th.firma { position:sticky; left:0; z-index:2; }
+  .co-ad { font-weight:650; }
+  .co-ad a { color:inherit; }
+  .co-alt { font-size:.75rem; color:var(--metin-soluk); line-height:1.3; }
+  .co-ok { color:#0a7d28; font-weight:600; } .co-uy { color:#b35a00; font-weight:600; } .co-hata { color:#c11539; font-weight:600; } .co-yok { color:#9aa3b2; }
+  .co-ok small, .co-uy small, .co-hata small { font-weight:500; color:var(--metin-soluk); }
+  .co-tur { display:inline-block; border-radius:6px; padding:.02rem .4rem; font-size:.68rem; font-weight:650; background:#eef1f7; color:#4a5568; margin-right:.3rem; }
+  .co-adim.gecmis { color:#c11539; font-weight:600; } .co-adim.hafta { color:#b35a00; font-weight:600; }
+  .co-uyari { display:inline-block; border-radius:999px; padding:.08rem .5rem; font-size:.68rem; font-weight:650; margin:0 .2rem .2rem 0; white-space:nowrap; }
+  .co-uyari.kirmizi { background:#fdecef; color:#b3253f; } .co-uyari.turuncu { background:#fff1de; color:#b35a00; }
+  .co-islem a { white-space:nowrap; font-size:.78rem; }
+  .rozet-renk-gri     { background:#eef1f7; color:#5b6678; }
+  .rozet-renk-mavi    { background:#e8f1fc; color:#1d5fa8; }
+  .rozet-renk-yesil   { background:#e7f7ec; color:#0a7d28; }
+  .rozet-renk-turuncu { background:rgba(240,124,0,.14); color:var(--turuncu-koyu); }
+  .rozet-renk-kirmizi { background:#fdecef; color:#b3253f; }
+  .rozet-renk-mor     { background:#f3ebfb; color:#7b2fb5; }
+  .co-rozetler .rozet { margin:0 .2rem .2rem 0; }
+  @media (max-width:640px) {
+    .fo-kpi { grid-template-columns:repeat(2,1fr); gap:.55rem; }                      /* mobil: 2 sütun, sıkı kartlar (tablo ilk ekrana yaklaşsın) */
+    .fo-kart { padding:.6rem .7rem; gap:.5rem; }
+    .fo-kart .fo-ikon { display:none; }
+    .fo-kart .dg { font-size:1.25rem; }
+    .fo-kart .alt { display:none; }
+    .co-filtre, .co-filtre select { width:100%; min-width:0; }
+  }
+</style>
+
+<div class="fo-ust">
+  <h1 class="ust-baslik"><span class="emoji">🧭</span>CRM Özeti</h1>
+  <form method="get" class="co-filtre">
+    <select name="ulke" aria-label="Ülke" onchange="this.form.submit()">
+      <option value=""{% if ulke_id is None %} selected{% endif %}>Tümü (tüm ülkeler)</option>
+      {% for u in o.ulkeler %}<option value="{{ u.id }}"{% if u.id == ulke_id %} selected{% endif %}>{{ u.ad }} ({{ u.acik }} açık)</option>{% endfor %}
+    </select>
+    <label><input type="checkbox" name="kapali" value="1"{% if kapali %} checked{% endif %} onchange="this.form.submit()"> Kapalılar dahil</label>
+    {% if uyari %}<input type="hidden" name="uyari" value="{{ uyari }}">{% endif %}
+    {% if sirala != "adim" %}<input type="hidden" name="sirala" value="{{ sirala }}">{% endif %}
+    <noscript><button type="submit">Göster</button></noscript>
+  </form>
+</div>
+
+<div class="fo-kpi">
+  <a class="fo-kart koyu{% if not uyari %} secili{% endif %}" href="{{ kpi_url.toplam }}"><div class="fo-ikon">👥</div>
+    <div><div class="et">Toplam aday</div><div class="dg">{{ o.kpi.toplam }}</div>
+      <div class="alt">{% if ulke_secili %}{{ ulke_secili.ad }}{% else %}tüm ülkeler{% endif %}{% if kapali %} · kapalılar dahil{% endif %}</div></div></a>
+  <a class="fo-kart yesil{% if uyari == 'iki_kanal' %} secili{% endif %}" href="{{ kpi_url.iki_kanal }}"><div class="fo-ikon">🤝</div>
+    <div><div class="et">İki kanaldan temas</div><div class="dg">{{ o.kpi.iki_kanal }}</div>
+      <div class="alt">WhatsApp + e-posta · yalnız WA {{ o.kpi.yalniz_wa }} · yalnız e-posta {{ o.kpi.yalniz_eposta }}</div></div></a>
+  <a class="fo-kart kirmizi{% if uyari == 'hic_temas_yok' %} secili{% endif %}" href="{{ kpi_url.hic_temas_yok }}"><div class="fo-ikon">🚫</div>
+    <div><div class="et">Hiç temas yok</div><div class="dg">{{ o.kpi.hic_temas_yok }}</div><div class="alt">hiç aktivite girilmemiş</div></div></a>
+  <a class="fo-kart turuncu{% if uyari == 'adim_gecmis' %} secili{% endif %}" href="{{ kpi_url.adim_gecmis }}"><div class="fo-ikon">⏰</div>
+    <div><div class="et">Sonraki adımı geciken</div><div class="dg">{{ o.kpi.adim_gecmis }}</div><div class="alt">tarihi geçmiş takip</div></div></a>
+  <a class="fo-kart mor{% if uyari == 'uzun_sessizlik' %} secili{% endif %}" href="{{ kpi_url.uzun_sessizlik }}"><div class="fo-ikon">💤</div>
+    <div><div class="et">30+ gün sessiz</div><div class="dg">{{ o.kpi.uzun_sessizlik }}</div><div class="alt">son aktivite 30 gün ve daha eski</div></div></a>
+  <a class="fo-kart mavi{% if uyari == 'hafta' %} secili{% endif %}" href="{{ kpi_url.hafta }}"><div class="fo-ikon">📅</div>
+    <div><div class="et">Bu hafta yapılacak</div><div class="dg">{{ o.kpi.hafta }}</div><div class="alt">önümüzdeki 7 gün</div></div></a>
+</div>
+
+{% if o.asama_dagilimi %}
+<div class="fo-chipler" aria-label="Aşama dağılımı">
+  {% for a in o.asama_dagilimi %}<span class="fo-chip">{{ a.ad }} <b>{{ a.sayi }}</b></span>{% if not forloop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+{% if uyari %}
+<p class="co-suzgec"><span class="rozet rozet-notr">Süzgeç: {{ uyari_ad }}</span> <a href="{{ filtre_temizle_url }}">✕ Süzgeci kaldır</a>
+  <span class="fo-soluk">{{ satirlar|length }} / {{ o.kpi.toplam }} aday</span></p>
+{% endif %}
+
+<div class="tablo-kapsayici genis">
+<table class="co-tablo">
+  <thead><tr>
+    <th class="firma"><a href="{{ sirala_url.unvan }}" title="Firmaya göre sırala">Firma{% if sirala == "unvan" %} ▲{% endif %}</a></th>
+    <th><a href="{{ sirala_url.potansiyel }}" title="Potansiyele göre sırala">Tip / Potansiyel{% if sirala == "potansiyel" %} ▲{% endif %}</a></th>
+    <th>Aşama</th><th>WhatsApp</th><th>E-posta</th>
+    <th><a href="{{ sirala_url.son }}" title="Son aktivite eskiden yeniye">Son aktivite{% if sirala == "son" %} ▲{% endif %}</a></th>
+    <th><a href="{{ sirala_url.adim }}" title="Geciken sonraki adım önce">Sonraki adım{% if sirala == "adim" %} ▲{% endif %}</a></th>
+    <th>Uyarılar</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for s in satirlar %}
+    <tr>
+      <td class="firma"><div class="co-ad"><a href="{% url 'core:aday_musteri_detay' s.pk %}">{{ s.unvan }}</a>{% if s.cari_id %} <span class="rozet rozet-aktif">Cari</span>{% endif %}</div>
+        <div class="co-alt">{% if s.ilgili_kisi %}{{ s.ilgili_kisi }}{% endif %}{% if s.ilgili_kisi and s.sehir %} · {% endif %}{% if s.sehir %}{{ s.sehir }}{% endif %}{% if not ulke_id and s.ulke %}{% if s.ilgili_kisi or s.sehir %} · {% endif %}{{ s.ulke }}{% endif %}</div></td>
+      <td class="co-rozetler"><span class="rozet rozet-renk-{{ s.tip.renk|lower }}">{{ s.tip.ad }}</span>{% if s.potansiyel %}<span class="rozet rozet-renk-{{ s.potansiyel.renk|lower }}">{{ s.potansiyel.ad }}</span>{% endif %}</td>
+      <td class="co-rozetler"><span class="rozet rozet-renk-{{ s.asama.renk|lower }}">{{ s.asama.ad }}</span></td>
+      <td class="nw">{% if s.wa.durum == "kuruldu" %}<span class="co-ok">● kuruldu</span> <small class="fo-soluk">{{ s.wa.tarih|date:"d.m.Y" }}</small>
+        {% elif s.wa.durum == "var" %}<span class="co-uy" title="WhatsApp numarası var, WhatsApp aktivitesi yok">○ numara var, temas yok</span>
+        {% else %}<span class="co-yok">— numara yok</span>{% endif %}</td>
+      <td class="nw">{% if s.eposta.durum == "kuruldu" %}<span class="co-ok">● kuruldu</span> <small class="fo-soluk">{{ s.eposta.tarih|date:"d.m.Y" }}</small>{% if s.eposta.gecersiz %} <span class="co-hata" title="Adres(ler) geçersiz (bounce)">✕</span>{% endif %}
+        {% elif s.eposta.durum == "var" %}<span class="co-uy" title="Geçerli e-posta var, e-posta aktivitesi yok">○ adres var, temas yok</span>
+        {% elif s.eposta.durum == "gecersiz" %}<span class="co-hata" title="E-posta adres(ler)i var ama hepsi geçersiz (bounce)">✕ geçersiz</span>
+        {% else %}<span class="co-yok">— yok</span>{% endif %}</td>
+      <td class="akt">{% if s.son_akt_tarih %}<span class="mono">{{ s.son_akt_tarih|date:"d.m.Y" }}</span> <span class="co-tur">{{ s.son_akt_tur_etiket }}</span>
+        <span title="{{ s.son_akt_aciklama }}">{{ s.son_akt_ozet }}</span>{% else %}<span class="co-yok">— hiç aktivite yok</span>{% endif %}</td>
+      <td class="adim">{% if s.sonraki_adim or s.sonraki_adim_tarihi %}<div class="co-adim {{ s.adim_durum }}">{{ s.sonraki_adim|default:"—" }}</div>
+        {% if s.sonraki_adim_tarihi %}<div class="co-adim {{ s.adim_durum }} mono">{{ s.sonraki_adim_tarihi|date:"d.m.Y" }}{% if s.adim_durum == "gecmis" %} · gecikti{% endif %}</div>{% endif %}
+        {% else %}<span class="co-yok">— yok</span>{% endif %}</td>
+      <td class="uyari">{% for u in s.uyarilar %}<span class="co-uyari {{ u.ton }}">{{ u.ad }}</span>{% endfor %}</td>
+      <td class="co-islem nw">{% if not s.cari_id %}<a href="{% url 'core:aday_aktivite_ekle' s.pk %}">+ Aktivite</a>{% endif %}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="9" class="yardim" style="text-align:center;padding:1.6rem 0">{% if uyari %}Bu süzgeçle eşleşen aday yok.{% elif ulke_id %}Bu ülkede aday yok.{% else %}Aday yok.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
