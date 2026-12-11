@@ -5,7 +5,7 @@
 </div>
 
 {% if ulke_cipleri %}
-<nav class="co-asamalar" aria-label="Ülkeye göre süz">
+<nav class="co-asamalar co-ulke-cipleri" aria-label="Ülkeye göre süz">
   {% for u in ulke_cipleri %}<a class="co-asama{% if u.secili %} secili{% endif %}" href="{{ u.url }}" title="Geciken {{ u.geciken }} · bugün {{ u.bugun }} · yakında {{ u.yakinda }}">{{ u.ad }} <b>{{ u.sayi }}</b></a>{% endfor %}
 </nav>
 {% endif %}
