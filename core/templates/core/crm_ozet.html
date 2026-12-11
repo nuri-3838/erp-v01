@@ -1,246 +1,37 @@
 {% extends "core/base.html" %}
-{% load core_extras %}
 {% block baslik %}CRM Özeti · ERP v0.1{% endblock %}
 {% block sayfa_adi %}CRM Özeti{% endblock %}
 {% block govde_sinif %}govde--genis{% endblock %}
 
 {% block content %}
-{% comment %}CRM ÖZETİ (yalnız okur). Servis: core/services/crm_ozet.py. 1024 px ve üstü: 6 sütunlu sabit genişlikli tablo (yana kaydırma yok);
-altında aynı satırlar CSS ile kart listesine döner (tek işaretleme). Renk kuralı: kırmızı = geciken/geçersiz, turuncu = yakında/temas yok,
-yeşil = temas kuruldu; gerisi gri.{% endcomment %}
-<style>
-  .govde.govde--genis { max-width:1600px; }
-  .govde--genis .icerik-kart { padding:1.25rem 1.35rem; }
-  @media (max-width:699px) {
-    .govde.govde--genis { padding:.7rem; }
-    .govde--genis .icerik-kart { padding:.9rem .75rem; border-radius:18px; }
-  }
-
-  /* başlık çubuğu */
-  .co-baslik { display:flex; align-items:center; justify-content:space-between; gap:.7rem 1rem; margin-bottom:.9rem; }
-  .co-baslik h1 { margin:0; white-space:nowrap; }
-  .co-filtre { display:flex; align-items:center; gap:1rem; margin:0; min-width:0; }
-  .co-filtre select { width:auto; min-width:15rem; max-width:100%; min-height:38px; padding:.3rem .65rem; font-size:.9rem; }
-  .co-anahtar { display:inline-flex; align-items:center; gap:.45rem; margin:0; font-size:.85rem; font-weight:500; text-transform:none; letter-spacing:0; cursor:pointer; white-space:nowrap; }
-  .co-anahtar input { appearance:none; -webkit-appearance:none; flex:0 0 auto; width:34px; height:20px; min-height:0; margin:0; padding:0;
-    border:none; border-radius:999px; background:#cfd6e4; position:relative; cursor:pointer; }
-  .co-anahtar input::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left .15s; }
-  .co-anahtar input:checked { background:var(--lacivert); }
-  .co-anahtar input:checked::after { left:16px; }
-  .co-anahtar input:focus-visible { outline:2px solid var(--turuncu); outline-offset:2px; }
-  @media (max-width:640px) {
-    .co-baslik { flex-direction:column; align-items:stretch; }
-    .co-filtre { flex-direction:column; align-items:stretch; gap:.55rem; }
-    .co-filtre select { width:100%; min-width:0; font-size:16px; }
-  }
-
-  /* KPI şeridi */
-  .fo-kpi { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.6rem; margin-bottom:.65rem; }
-  .fo-kart { display:flex; flex-direction:column; justify-content:center; min-width:0; height:72px; padding:0 .85rem; border-radius:14px;
-    background:#fff; border:1px solid var(--cizgi); text-decoration:none; color:var(--lacivert); }
-  .fo-kart:hover { box-shadow:var(--golge-md); }
-  .fo-kart.secili { border-color:var(--lacivert); box-shadow:0 0 0 1px var(--lacivert); background:#f4f7fc; }
-  .fo-kart .dg { font-size:1.65rem; font-weight:750; line-height:1.15; font-variant-numeric:tabular-nums; }
-  .fo-kart .et { font-size:.78rem; font-weight:600; color:var(--metin-soluk); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .fo-kart.yesil .dg { color:var(--ok); } .fo-kart.turuncu .dg { color:#b35a00; } .fo-kart.kirmizi .dg { color:var(--hata); }
-  @media (max-width:1100px) { .fo-kpi { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-  @media (max-width:560px) { .fo-kpi { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; } .fo-kart { height:60px; } .fo-kart .dg { font-size:1.35rem; } }
-
-  /* aşama rozetleri (tek satır; dar ekranda satır kendi içinde kayar) */
-  .co-asamalar { display:flex; gap:.35rem; overflow-x:auto; padding:2px; margin:0 0 .75rem; scrollbar-width:thin; }
-  .co-asama { flex:0 0 auto; white-space:nowrap; font-size:.78rem; border-radius:999px; padding:.2rem .65rem; background:#eef1f7; color:#4a5568;
-    border:1px solid transparent; text-decoration:none; font-variant-numeric:tabular-nums; }
-  .co-asama:hover { border-color:var(--cizgi-koyu); }
-  .co-asama.secili { background:#fff; border-color:var(--lacivert); color:var(--lacivert); font-weight:700; }
-  .co-suzgec { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:0 0 .65rem; font-size:.84rem; }
-  .co-soluk { color:var(--metin-soluk); }
-
-  /* tablo */
-  .co-kapsayici { border:1px solid var(--cizgi); border-radius:14px; background:#fff; }
-  .co-kapsayici > table.co-tablo { min-width:0; width:100%; table-layout:fixed; background:transparent; overflow:visible; border-radius:14px; }
-  .co-tablo th, .co-tablo td { padding:10px .6rem; vertical-align:top; }
-  .co-tablo th { font-size:.75rem; letter-spacing:0; text-transform:none; background:#f4f7fb; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .co-tablo th:first-child { border-top-left-radius:13px; } .co-tablo th:last-child { border-top-right-radius:13px; }
-  .co-tablo th a { color:inherit; text-decoration:none; }
-  .co-tablo th a:hover { color:var(--turuncu-koyu); }
-  .co-tablo td { font-size:13px; line-height:18px; height:76px; overflow:hidden; border-bottom-color:var(--cizgi); }
-  .co-tablo tbody tr:hover td { background:#f6f8fc; }
-  .co-tablo th.co-th-islem, .co-tablo td.co-islem { padding-left:0; padding-right:.3rem; text-align:right; }
-  .co-tablo th:nth-child(2), .co-tablo td.co-durum { padding-left:.35rem; padding-right:.2rem; }
-
-  .co-ad-satir { display:flex; align-items:center; gap:.3rem; min-width:0; }
-  .co-ad { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; color:inherit; font-size:14px; }
-  .co-cari { flex:0 0 auto; font-size:10.5px; font-weight:700; border-radius:5px; padding:0 .3rem; background:#eef1f7; color:#4a5568; }
-  .co-ikon { flex:0 0 auto; font-size:12px; line-height:1; cursor:help; }
-  .co-ikon.kirmizi { color:var(--hata); } .co-ikon.turuncu { color:#b35a00; font-weight:700; } .co-ikon.gri { color:var(--metin-soluk); }
-  .co-alt { font-size:12px; color:var(--metin-soluk); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
-  .co-yok { color:#9aa3b2; }
-
-  .co-durum .rozet { max-width:100%; overflow:hidden; text-overflow:ellipsis; display:inline-block; vertical-align:middle; font-size:11.5px; font-weight:600; padding:.1rem .38rem; }
-  .co-durum.potlu .co-asama-rozet { max-width:calc(100% - 12px); }
-  .co-pot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-left:4px; vertical-align:middle; background:#b9c1cf; cursor:help; }
-  .co-pot.yuksek { background:var(--ok); } .co-pot.orta { background:#e6b800; }
-  .co-tip-satir { margin-top:4px; }
-
-  .co-kanal { white-space:nowrap; }
-  .co-k { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; position:relative; border:2px solid transparent; cursor:help; }
-  .co-k svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  .co-k.kuruldu { background:var(--ok); color:#fff; }
-  .co-k.var { border-color:var(--turuncu); color:var(--metin-soluk); }
-  .co-k.gecersiz { border-color:var(--hata); color:var(--hata); }
-  .co-k.yok { background:#eef1f7; color:#9aa3b2; opacity:.55; }
-  .co-k.cizgili::after { content:""; position:absolute; left:50%; top:-3px; bottom:-3px; width:2px; margin-left:-1px; background:var(--hata);
-    box-shadow:0 0 0 1px #fff; transform:rotate(45deg); }
-
-  .co-son-ust { white-space:nowrap; }
-  .co-tur-ikon { filter:grayscale(1) brightness(.75); font-size:12px; margin-left:.25rem; cursor:help; }
-  .co-iki-satir { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-  .co-tarih { display:inline-block; white-space:nowrap; border-radius:6px; padding:0 .4rem; font-size:12px; font-weight:650; background:#eef1f7; color:#4a5568; font-variant-numeric:tabular-nums; }
-  .co-tarih.gecmis { background:#fdecef; color:#b3253f; }
-  .co-tarih.hafta { background:#fff1de; color:#b35a00; }
-
-  .co-ekle { display:inline-block; white-space:nowrap; font-size:11px; font-weight:600; line-height:1.3; text-decoration:none; padding:.25rem .22rem; border-radius:8px;
-    border:1px solid var(--cizgi-koyu); background:#fff; color:var(--lacivert-acik); }
-  .co-ekle:hover { border-color:var(--turuncu); color:var(--turuncu-koyu); }
-
-  @media (min-width:1024px) {
-    .co-kapsayici { overflow:visible; }                                  /* yapışkan başlık için: kaydırma kabı olmasın */
-    .co-tablo th { position:sticky; top:58px; z-index:5; }               /* 58 px = üst çubuk */
-  }
-  @media (min-width:1024px) and (max-width:1279.98px) {                   /* dar masaüstü: kanal ikonları küçülür, hücreye sığar */
-    .co-tablo td.co-kanal { padding-left:.2rem; padding-right:.2rem; }
-    .co-k { width:23px; height:23px; }
-    .co-k svg { width:12px; height:12px; }
-    .co-tablo td.co-islem { padding-left:0; padding-right:.2rem; }
-    .co-ekle { padding:.2rem .15rem; font-size:10.5px; white-space:normal; text-align:center; }
-  }
-
-  /* tablet + telefon: kart listesi */
-  @media (max-width:1023.98px) {
-    .co-kapsayici { border:none; background:none; border-radius:0; }
-    .co-kapsayici > table.co-tablo, .co-tablo thead, .co-tablo tbody { display:block; }
-    .co-tablo colgroup { display:none; }
-    .co-tablo thead tr { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin-bottom:.55rem; }
-    .co-tablo thead tr::before { content:"Sırala:"; font-size:.76rem; color:var(--metin-soluk); }
-    .co-tablo th { display:none; }
-    .co-tablo th.co-th-sira { display:block; position:static; padding:.2rem .6rem; border:1px solid var(--cizgi); border-radius:999px; background:#fff; }
-    .co-tablo tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:.6rem; row-gap:.35rem; align-items:start;
-      grid-template-areas:"firma durum" "firma kanal" "son son" "sonraki sonraki" "islem islem";
-      padding:.7rem .75rem; margin-bottom:.55rem; border:1px solid var(--cizgi); border-radius:14px; background:#fff; }
-    .co-tablo tbody td, .co-tablo tbody tr:hover td { display:block; height:auto; min-width:0; padding:0; border:none; background:none; }
-    .co-tablo td.co-firma { grid-area:firma; }
-    .co-tablo td.co-durum { grid-area:durum; justify-self:end; text-align:right; white-space:nowrap; }
-    .co-tablo .co-durum .rozet, .co-tablo .co-durum.potlu .co-asama-rozet { max-width:11rem; }
-    .co-tablo td.co-kanal { grid-area:kanal; justify-self:end; }
-    .co-tablo td.co-son { grid-area:son; }
-    .co-tablo td.co-sonraki { grid-area:sonraki; }
-    .co-tablo td.co-son, .co-tablo td.co-sonraki { display:flex; align-items:center; gap:.4rem; }
-    .co-son::before, .co-sonraki::before { flex:0 0 auto; font-size:12px; font-weight:600; color:var(--metin-soluk); }
-    .co-son::before { content:"Son:"; }
-    .co-sonraki::before { content:"Sıradaki:"; }
-    .co-son > *, .co-sonraki > * { flex:0 0 auto; }
-    .co-son > .co-iki-satir, .co-sonraki > .co-iki-satir { flex:1 1 0; min-width:0; -webkit-line-clamp:1; }
-    .co-tablo td.co-islem { grid-area:islem; justify-self:end; padding:0; }
-    .co-tablo td.co-islem:empty { display:none; }
-    .co-ekle { font-size:13px; padding:.4rem .75rem; }
-    .co-tablo th:nth-child(2).co-th-sira { padding:.2rem .6rem; }
-    .co-tablo td.co-bos { grid-column:1 / -1; text-align:center; }
-  }
-</style>
-
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
-  <symbol id="co-i-wa" viewBox="0 0 24 24"><path d="M3 21l1.65-4.95A8.5 8.5 0 1 1 7.95 19.35L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8c-.9-.4-1.9-1.4-2.3-2.3l.8-1-1-2L9 9.5z"/></symbol>
-  <symbol id="co-i-eposta" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
-</svg>
+{% comment %}CRM ÖZETİ. Servis: core/services/crm_ozet.py. İki sekme: Bugün (_crm_bugun.html) ve Ülke özeti (_crm_ulke.html).
+1024 px ve üstü: 6 sütunlu sabit genişlikli tablo (yana kaydırma yok); altında aynı satırlar CSS ile kart listesine döner (tek işaretleme).
+Renk kuralı: kırmızı = geciken/geçersiz, turuncu = bugün-yakında/temas yok, yeşil = temas kuruldu, mavi = önümüzdeki günler; gerisi gri.
+Tek yazma işlemi "Ertele"; gerisi salt okunur.{% endcomment %}
+{% include "core/_crm_stil.html" %}
 
 <div class="co-baslik">
   <h1 class="ust-baslik"><span class="emoji">🧭</span>CRM Özeti</h1>
-  <form method="get" class="co-filtre">
-    <select name="ulke" aria-label="Ülke" onchange="this.form.submit()">
-      <option value=""{% if ulke_id is None %} selected{% endif %}>Tümü (tüm ülkeler)</option>
-      {% for u in o.ulkeler %}<option value="{{ u.id }}"{% if u.id == ulke_id %} selected{% endif %}>{{ u.ad }} ({{ u.acik }} açık)</option>{% endfor %}
-    </select>
-    <label class="co-anahtar"><input type="checkbox" name="kapali" value="1"{% if kapali %} checked{% endif %} onchange="this.form.submit()"> Kapalılar dahil</label>
-    {% if uyari %}<input type="hidden" name="uyari" value="{{ uyari }}">{% endif %}
-    {% if asama_id is not None %}<input type="hidden" name="asama" value="{{ asama_id }}">{% endif %}
-    {% if sirala != "adim" %}<input type="hidden" name="sirala" value="{{ sirala }}">{% endif %}
-    <noscript><button type="submit">Göster</button></noscript>
-  </form>
+  {% if gorunum == "ulke" %}
+    <form method="get" class="co-filtre">
+      <select name="ulke" aria-label="Ülke" onchange="this.form.submit()">
+        <option value=""{% if ulke_id is None %} selected{% endif %}>Tümü (tüm ülkeler)</option>
+        {% for u in o.ulkeler %}<option value="{{ u.id }}"{% if u.id == ulke_id %} selected{% endif %}>{{ u.ad }} ({{ u.acik }} açık)</option>{% endfor %}
+      </select>
+      <label class="co-anahtar"><input type="checkbox" name="kapali" value="1"{% if kapali %} checked{% endif %} onchange="this.form.submit()"> Kapalılar dahil</label>
+      {% if uyari %}<input type="hidden" name="uyari" value="{{ uyari }}">{% endif %}
+      {% if asama_id is not None %}<input type="hidden" name="asama" value="{{ asama_id }}">{% endif %}
+      {% if sirala != "adim" %}<input type="hidden" name="sirala" value="{{ sirala }}">{% endif %}
+      <input type="hidden" name="gorunum" value="ulke">
+      <noscript><button type="submit">Göster</button></noscript>
+    </form>
+  {% endif %}
 </div>
 
-<div class="fo-kpi">
-  <a class="fo-kart{% if not uyari and asama_id is None %} secili{% endif %}" href="{{ kpi_url.toplam }}"
-     title="Toplam aday · {% if ulke_secili %}{{ ulke_secili.ad }}{% else %}tüm ülkeler{% endif %}{% if kapali %} · kapalılar dahil{% endif %}">
-    <span class="dg">{{ o.kpi.toplam }}</span><span class="et">Toplam</span></a>
-  <a class="fo-kart yesil{% if uyari == 'iki_kanal' %} secili{% endif %}" href="{{ kpi_url.iki_kanal }}"
-     title="İki kanaldan temas: WhatsApp + e-posta · yalnız WA {{ o.kpi.yalniz_wa }} · yalnız e-posta {{ o.kpi.yalniz_eposta }}">
-    <span class="dg">{{ o.kpi.iki_kanal }}</span><span class="et">İki kanal</span></a>
-  <a class="fo-kart turuncu{% if uyari == 'hic_temas_yok' %} secili{% endif %}" href="{{ kpi_url.hic_temas_yok }}" title="Hiç temas yok: hiç aktivite girilmemiş">
-    <span class="dg">{{ o.kpi.hic_temas_yok }}</span><span class="et">Temassız</span></a>
-  <a class="fo-kart kirmizi{% if uyari == 'adim_gecmis' %} secili{% endif %}" href="{{ kpi_url.adim_gecmis }}" title="Sonraki adımı geciken: tarihi geçmiş takip">
-    <span class="dg">{{ o.kpi.adim_gecmis }}</span><span class="et">Geciken</span></a>
-  <a class="fo-kart{% if uyari == 'uzun_sessizlik' %} secili{% endif %}" href="{{ kpi_url.uzun_sessizlik }}" title="30+ gün sessiz: son aktivite 30 gün ve daha eski">
-    <span class="dg">{{ o.kpi.uzun_sessizlik }}</span><span class="et">30+ gün sessiz</span></a>
-  <a class="fo-kart{% if uyari == 'hafta' %} secili{% endif %}" href="{{ kpi_url.hafta }}" title="Bu hafta yapılacak: önümüzdeki 7 gün">
-    <span class="dg">{{ o.kpi.hafta }}</span><span class="et">Bu hafta</span></a>
-</div>
-
-{% if asama_cipleri %}
-<nav class="co-asamalar" aria-label="Aşamaya göre süz">
-  {% for a in asama_cipleri %}<a class="co-asama{% if a.secili %} secili{% endif %}" href="{{ a.url }}">{{ a.etiket }} <b>{{ a.sayi }}</b></a>{% endfor %}
+<nav class="tablar co-sekmeler" aria-label="Görünüm">
+  <a href="?gorunum=bugun"{% if gorunum == "bugun" %} class="aktif" aria-current="page"{% endif %}>Bugün</a>
+  <a href="?gorunum=ulke"{% if gorunum == "ulke" %} class="aktif" aria-current="page"{% endif %}>Ülke özeti</a>
 </nav>
-{% endif %}
 
-{% if suzgec_ad %}
-<p class="co-suzgec"><span class="rozet rozet-notr">Süzgeç: {{ suzgec_ad }}</span> <a href="{{ filtre_temizle_url }}">✕ Süzgeci kaldır</a>
-  <span class="co-soluk">{{ satirlar|length }} / {{ o.kpi.toplam }} aday</span></p>
-{% endif %}
-
-<div class="tablo-kapsayici co-kapsayici">
-<table class="co-tablo">
-  <colgroup><col style="width:22%"><col style="width:13%"><col style="width:9%"><col style="width:26%"><col style="width:22%"><col style="width:8%"></colgroup>
-  <thead><tr>
-    <th class="co-th-sira"><a href="{{ sirala_url.unvan }}" title="Firmaya göre sırala">Firma{% if sirala == "unvan" %} ▲{% endif %}</a></th>
-    <th class="co-th-sira"><a href="{{ sirala_url.potansiyel }}" title="Potansiyele göre sırala">Durum{% if sirala == "potansiyel" %} ▲{% endif %}</a></th>
-    <th>Kanal</th>
-    <th class="co-th-sira"><a href="{{ sirala_url.son }}" title="Son aktivite eskiden yeniye">Son aktivite{% if sirala == "son" %} ▲{% endif %}</a></th>
-    <th class="co-th-sira"><a href="{{ sirala_url.adim }}" title="Geciken sonraki adım önce">Sonraki adım{% if sirala == "adim" %} ▲{% endif %}</a></th>
-    <th class="co-th-islem" aria-label="İşlem"></th>
-  </tr></thead>
-  <tbody>
-  {% for s in satirlar %}
-    <tr>
-      <td class="co-firma">
-        <div class="co-ad-satir"><a class="co-ad" href="{% url 'core:aday_musteri_detay' s.pk %}" title="{{ s.unvan }}">{{ s.unvan }}</a>{% if s.cari_id %}<span class="co-cari" title="Cariye dönüşmüş">Cari</span>{% endif %}{% for i in s.ikonlar %}<span class="co-ikon {{ i.ton }}" title="{{ i.ad }}" aria-label="{{ i.ad }}">{{ i.simge }}</span>{% endfor %}</div>
-        <div class="co-alt">{% if s.ilgili_kisi %}{{ s.ilgili_kisi }}{% endif %}{% if s.ilgili_kisi and s.sehir %} · {% endif %}{% if s.sehir %}{{ s.sehir }}{% endif %}{% if ulke_id is None and s.ulke %}{% if s.ilgili_kisi or s.sehir %} · {% endif %}{{ s.ulke }}{% endif %}</div>
-      </td>
-      <td class="co-durum{% if s.potansiyel %} potlu{% endif %}">
-        <span class="rozet rozet-notr co-asama-rozet" title="{{ s.asama.etiket }}">{{ s.asama.etiket }}</span>{% if s.potansiyel %}<span class="co-pot {{ s.potansiyel.nokta }}" title="Potansiyel: {{ s.potansiyel.etiket }}" aria-label="Potansiyel: {{ s.potansiyel.etiket }}"></span>{% endif %}
-        {% if s.tip.kod != "ADAY" %}<div class="co-tip-satir"><span class="rozet rozet-notr" title="{{ s.tip.etiket }}">{{ s.tip.etiket }}</span></div>{% endif %}
-      </td>
-      <td class="co-kanal">
-        {% if s.wa.durum == "kuruldu" %}<span class="co-k kuruldu" title="WhatsApp: ● kuruldu · {{ s.wa.tarih|date:'d.m.Y' }}" aria-label="WhatsApp: temas kuruldu"><svg><use href="#co-i-wa"/></svg></span>
-        {% elif s.wa.durum == "var" %}<span class="co-k var" title="WhatsApp: numara var, temas yok" aria-label="WhatsApp: numara var, temas yok"><svg><use href="#co-i-wa"/></svg></span>
-        {% else %}<span class="co-k yok" title="WhatsApp: numara yok" aria-label="WhatsApp: numara yok"><svg><use href="#co-i-wa"/></svg></span>{% endif %}
-        {% if s.eposta.durum == "kuruldu" %}<span class="co-k kuruldu{% if s.eposta.gecersiz %} cizgili{% endif %}" title="E-posta: ● kuruldu · {{ s.eposta.tarih|date:'d.m.Y' }}{% if s.eposta.gecersiz %} · adres geçersiz (bounce){% endif %}" aria-label="E-posta: temas kuruldu{% if s.eposta.gecersiz %}, adres geçersiz{% endif %}"><svg><use href="#co-i-eposta"/></svg></span>
-        {% elif s.eposta.durum == "var" %}<span class="co-k var" title="E-posta: adres var, temas yok" aria-label="E-posta: adres var, temas yok"><svg><use href="#co-i-eposta"/></svg></span>
-        {% elif s.eposta.durum == "gecersiz" %}<span class="co-k gecersiz cizgili" title="E-posta: geçersiz (adresler bounce)" aria-label="E-posta: geçersiz"><svg><use href="#co-i-eposta"/></svg></span>
-        {% else %}<span class="co-k yok" title="E-posta: adres yok" aria-label="E-posta: adres yok"><svg><use href="#co-i-eposta"/></svg></span>{% endif %}
-      </td>
-      <td class="co-son"{% if s.son_akt_aciklama %} title="{{ s.son_akt_aciklama }}"{% endif %}>
-        {% if s.son_akt_tarih %}<div class="co-son-ust"><span class="mono">{{ s.son_akt_tarih|date:"d.m.Y" }}</span><span class="co-tur-ikon" title="{{ s.son_akt_tur_etiket }}" aria-label="{{ s.son_akt_tur_etiket }}">{{ s.son_akt_ikon }}</span></div>
-        <div class="co-iki-satir">{{ s.son_akt_ozet }}</div>{% else %}<span class="co-yok">— hiç aktivite yok</span>{% endif %}
-      </td>
-      <td class="co-sonraki">
-        {% if s.sonraki_adim_tarihi %}<div><span class="co-tarih {{ s.adim_durum }}">{{ s.sonraki_adim_tarihi|date:"d.m.Y" }}{% if s.adim_durum == "gecmis" %} · {{ s.adim_gecikme }} gün{% endif %}</span></div>{% endif %}
-        {% if s.sonraki_adim %}<div class="co-iki-satir" title="{{ s.sonraki_adim }}">{{ s.sonraki_adim }}</div>{% elif not s.sonraki_adim_tarihi %}<span class="co-yok">— yok</span>{% endif %}
-      </td>
-      <td class="co-islem">{% if not s.cari_id %}<a class="co-ekle" href="{% url 'core:aday_aktivite_ekle' s.pk %}">+ Aktivite</a>{% endif %}</td>
-    </tr>
-  {% empty %}
-    <tr><td colspan="6" class="co-bos yardim" style="text-align:center">{% if suzgec_ad %}Bu süzgeçle eşleşen aday yok.{% elif ulke_id %}Bu ülkede aday yok.{% else %}Aday yok.{% endif %}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
+{% if gorunum == "bugun" %}{% include "core/_crm_bugun.html" %}{% else %}{% include "core/_crm_ulke.html" %}{% endif %}
 {% endblock %}

@@ -5,7 +5,7 @@ import datetime
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import connection
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -346,9 +346,17 @@ class KpiSiralaFiltreTest(Temel):
             crm_ozet.ozet(self.tr.pk, BUGUN, kapalilar_dahil=True)
 
 
+def ulke_sekmesi(client):
+    """Oturumda "Ülke özeti" sekmesini seçili yapar (varsayılan sekme "Bugün")."""
+    oturum = client.session
+    oturum["crm_ozet_gorunum"] = "ulke"
+    oturum.save()
+
+
 class EkranTest(Temel):
     def setUp(self):
         self.client.force_login(self.su)
+        ulke_sekmesi(self.client)
 
     def adlar(self, r):
         return [s["unvan"] for s in r.context["satirlar"]]
@@ -488,6 +496,7 @@ class EkranTest(Temel):
 class AsamaFiltreTest(Temel):
     def setUp(self):
         self.client.force_login(self.su)
+        ulke_sekmesi(self.client)
         self.ilgili = AdayAsamaTanim.objects.get(sistem_kodu="ILGILI")
 
     def test_asama_filtresi_yalniz_o_asamayi_getirir(self):
@@ -516,3 +525,230 @@ class AsamaFiltreTest(Temel):
         s = self.satir(self.aday("AS-IKON", sonraki_adim_tarihi=BUGUN - datetime.timedelta(days=4), eposta="a@b.com", eposta_gecersiz=True))
         self.assertEqual([i["simge"][0] for i in s["ikonlar"]], ["∅", "⏰", "⚠"])
         self.assertEqual(s["adim_gecikme"], 4)
+
+
+def gun(n, temel=BUGUN):
+    return temel + datetime.timedelta(days=n)
+
+
+class BugunServisTest(Temel):
+    def liste(self):
+        return crm_ozet.bugun(BUGUN)["satirlar"]
+
+    def test_gruplama_sinirlari(self):
+        for ad, tarih in (("DUN", gun(-1)), ("ESKI", gun(-40)), ("BUGUN", BUGUN), ("YARIN", gun(1)), ("UC", gun(3)), ("DORT", gun(4)), ("TARIHSIZ", None)):
+            self.aday(ad, sonraki_adim_tarihi=tarih)
+        gruplar = {s["unvan"]: s["grup"] for s in self.liste()}
+        self.assertEqual(gruplar, {"ESKI": "geciken", "DUN": "geciken", "BUGUN": "bugun", "YARIN": "yakinda", "UC": "yakinda"})
+        self.assertEqual({s["unvan"]: s["adim_gecikme"] for s in self.liste()}["ESKI"], 40)
+
+    def test_kapali_ve_silinmis_adaylar_yok(self):
+        self.aday("ACIK", sonraki_adim_tarihi=BUGUN)
+        self.aday("KAPALI", asama=self.kapali, sonraki_adim_tarihi=BUGUN)
+        silinen = self.aday("SILINMIS", sonraki_adim_tarihi=BUGUN)
+        AdayMusteri.objects.filter(pk=silinen.pk).update(silindi=True)
+        self.assertEqual([s["unvan"] for s in self.liste()], ["ACIK"])
+
+    def test_siralama_grup_tarih_potansiyel_unvan(self):
+        yuksek = AdayPotansiyelTanim.objects.get(sistem_kodu="YUKSEK")
+        dusuk = AdayPotansiyelTanim.objects.get(sistem_kodu="DUSUK")
+        self.aday("C-BUGUN", sonraki_adim_tarihi=BUGUN)
+        self.aday("B-DUN-BOS", sonraki_adim_tarihi=gun(-1))
+        self.aday("A-DUN-DUSUK", sonraki_adim_tarihi=gun(-1), potansiyel=dusuk)
+        self.aday("Z-DUN-YUKSEK", sonraki_adim_tarihi=gun(-1), potansiyel=yuksek)
+        self.aday("D-DUN-YUKSEK", sonraki_adim_tarihi=gun(-1), potansiyel=yuksek)
+        self.aday("E-ESKI", sonraki_adim_tarihi=gun(-9))
+        self.assertEqual([s["unvan"] for s in self.liste()],
+                         ["E-ESKI", "D-DUN-YUKSEK", "Z-DUN-YUKSEK", "A-DUN-DUSUK", "B-DUN-BOS", "C-BUGUN"])
+
+    def test_satir_bilgileri_ve_ulke_sayimi(self):
+        a = self.aday("TR-1", sonraki_adim_tarihi=gun(-2), eposta="a@b.com", ilgili_kisi="AYŞE")
+        self.akt(a, 3, T.TELEFON, "x" * 150)
+        self.aday("TR-2", sonraki_adim_tarihi=BUGUN)
+        self.aday("TR-3", sonraki_adim_tarihi=gun(2))
+        self.aday("DE-1", self.de, sonraki_adim_tarihi=gun(-1))
+        self.aday("DE-UZAK", self.de, sonraki_adim_tarihi=gun(9))
+        b = crm_ozet.bugun(BUGUN)
+        self.assertEqual([(u["ad"], u["geciken"], u["bugun"], u["yakinda"], u["toplam"]) for u in b["ulkeler"]],
+                         [("TÜRKİYE", 1, 1, 1, 3), ("ALMANYA", 1, 0, 0, 1)])
+        s = next(s for s in b["satirlar"] if s["pk"] == a.pk)
+        self.assertEqual((s["ulke"], s["ilgili_kisi"], s["eposta"]["var"], s["son_akt_tur_etiket"], len(s["son_akt_ozet"])),
+                         ("TÜRKİYE", "AYŞE", True, "Telefon", 91))
+
+    def test_wa_linki_yalniz_rakam(self):
+        a = self.aday("WA-1", sonraki_adim_tarihi=BUGUN, telefon="+381 (63) 123-45-67", telefon_whatsapp=True)
+        b = self.aday("WA-2", sonraki_adim_tarihi=BUGUN, telefon="+90 352 111 22 33", telefon_2="+90 532 000 11 22", telefon_2_whatsapp=True)
+        c = self.aday("WA-YOK", sonraki_adim_tarihi=BUGUN, telefon="+90 532 000 11 22")                  # WhatsApp işaretli değil
+        d = self.aday("WA-KODSUZ", sonraki_adim_tarihi=BUGUN, telefon="0532 000 11 22", telefon_whatsapp=True)    # ülke kodu yok
+        urller = {s["pk"]: s["wa_url"] for s in self.liste()}
+        self.assertEqual(urller, {a.pk: "https://wa.me/381631234567", b.pk: "https://wa.me/905320001122", c.pk: None, d.pk: None})
+
+    def test_sabit_sorgu_sayisi(self):
+        for i in range(3):
+            self.akt(self.aday(f"Q{i}", sonraki_adim_tarihi=BUGUN), i, T.WHATSAPP)
+        with self.assertNumQueries(1):
+            self.assertEqual(len(self.liste()), 3)
+        for i in range(3, 30):
+            self.akt(self.aday(f"Q{i}", sonraki_adim_tarihi=gun(-i), telefon="+90 532 000 11 22", telefon_whatsapp=True), i, T.EPOSTA)
+        with self.assertNumQueries(1):
+            self.assertEqual(len(self.liste()), 30)
+
+
+class BugunEkranTest(Temel):
+    def setUp(self):
+        self.client.force_login(self.su)
+        self.url = reverse("core:crm_ozet")
+        self.bugun = tr_bugun()
+
+    def takip(self, unvan, n=0, ulke=None, **kw):
+        return self.aday(unvan, ulke, sonraki_adim_tarihi=gun(n, self.bugun), **kw)
+
+    def adlar(self, r):
+        return [s["unvan"] for s in r.context["satirlar"]]
+
+    def test_varsayilan_bugun_ve_sekme_oturumda_kalir(self):
+        r = self.client.get(self.url)
+        self.assertEqual((r.status_code, r.context["gorunum"]), (200, "bugun"))
+        r = self.client.get(self.url, {"gorunum": "bugun"})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Bugün için geciken ya da planlı takip yok 🎉")
+        self.assertEqual(self.client.get(self.url, {"gorunum": "ulke"}).context["gorunum"], "ulke")
+        self.assertEqual(self.client.get(self.url).context["gorunum"], "ulke")
+        self.assertEqual(self.client.get(self.url, {"gorunum": "bozuk"}).context["gorunum"], "ulke")
+        self.assertEqual(self.client.get(self.url, {"gorunum": "bugun"}).context["gorunum"], "bugun")
+        self.assertEqual(self.client.get(self.url).context["gorunum"], "bugun")
+
+    def test_ulke_secimi_bugun_sekmesini_etkilemez(self):
+        self.takip("TR-1", -1, self.tr)
+        self.takip("DE-1", -1, self.de)
+        self.client.get(self.url, {"gorunum": "ulke", "ulke": self.de.pk})
+        self.assertEqual(sorted(self.adlar(self.client.get(self.url, {"gorunum": "bugun"}))), ["DE-1", "TR-1"])
+        self.client.get(self.url, {"gorunum": "bugun", "ulke": self.tr.pk})                       # bugün sekmesindeki süzgeç…
+        self.assertEqual(self.client.session["crm_ozet_ulke"], self.de.pk)                        # …ülke özetinin seçimini değiştirmez
+
+    def test_ulke_ve_grup_suzgeci_sayaclar(self):
+        self.takip("TR-GEC", -2, self.tr)
+        self.takip("TR-BUGUN", 0, self.tr)
+        self.takip("DE-GEC", -1, self.de)
+        r = self.client.get(self.url, {"gorunum": "bugun"})
+        self.assertEqual({k["kod"]: k["sayi"] for k in r.context["kartlar"]}, {"geciken": 2, "bugun": 1, "yakinda": 0})
+        self.assertEqual({c["ad"]: c["sayi"] for c in r.context["ulke_cipleri"]}, {"TÜRKİYE": 2, "ALMANYA": 1})
+        r = self.client.get(self.url, {"gorunum": "bugun", "ulke": self.tr.pk})
+        self.assertEqual(self.adlar(r), ["TR-GEC", "TR-BUGUN"])
+        self.assertEqual({k["kod"]: k["sayi"] for k in r.context["kartlar"]}, {"geciken": 1, "bugun": 1, "yakinda": 0})
+        r = self.client.get(self.url, {"gorunum": "bugun", "grup": "geciken"})
+        self.assertEqual(self.adlar(r), ["TR-GEC", "DE-GEC"])
+        self.assertEqual({c["ad"]: c["sayi"] for c in r.context["ulke_cipleri"]}, {"TÜRKİYE": 1, "ALMANYA": 1})
+        r = self.client.get(self.url, {"gorunum": "bugun", "grup": "geciken", "ulke": self.de.pk})
+        self.assertEqual(self.adlar(r), ["DE-GEC"])
+        r = self.client.get(self.url, {"gorunum": "bugun", "grup": "yakinda"})
+        self.assertContains(r, "Bu süzgeçle eşleşen takip yok.")
+
+    def test_islem_dugmeleri(self):
+        a = self.takip("DUGME", -3, telefon="+381 63 123 45 67", telefon_whatsapp=True)
+        r = self.client.get(self.url, {"gorunum": "bugun"})
+        for parca in ('href="https://wa.me/381631234567" target="_blank"', reverse("core:aday_ertele", args=[a.pk]),
+                      reverse("core:aday_aktivite_ekle", args=[a.pk]) + "?next=/crm/%3Fgorunum%3Dbugun%23aday-" + str(a.pk),
+                      "+1 gün", "+3 gün", "+7 gün", "3 gün gecikti"):
+            self.assertContains(r, parca)
+
+    def test_cariye_donusmus_adayda_aktivite_ve_ertele_yok(self):
+        from core.models import Cari
+        c = Cari.objects.create(kod="C-2", unvan="CARI", para_birimi="TRY")
+        a = self.takip("CARILI", -1, cari=c)
+        r = self.client.get(self.url, {"gorunum": "bugun"})
+        self.assertNotContains(r, reverse("core:aday_ertele", args=[a.pk]))
+        self.assertNotContains(r, reverse("core:aday_aktivite_ekle", args=[a.pk]))
+        self.client.post(reverse("core:aday_ertele", args=[a.pk]), {"gun": "3"})
+        a.refresh_from_db()
+        self.assertEqual(a.sonraki_adim_tarihi, gun(-1, self.bugun))                              # doğrudan POST da değiştiremez
+
+    def test_aktivite_ekleyince_panele_doner(self):
+        a = self.takip("DONUS", -1)
+        geri = f"/crm/?gorunum=bugun#aday-{a.pk}"
+        r = self.client.post(reverse("core:aday_aktivite_ekle", args=[a.pk]) + "?next=/crm/%3Fgorunum%3Dbugun%23aday-" + str(a.pk),
+                             {"tarih": self.bugun.isoformat(), "tur": "NOT", "aciklama": "arandı"})
+        self.assertRedirects(r, geri, fetch_redirect_response=False)
+
+    def test_view_sorgu_sayisi_aday_sayisindan_bagimsiz(self):
+        for i in range(3):
+            self.akt(self.takip(f"VB{i}", -i), i, T.WHATSAPP)
+        self.client.get(self.url, {"gorunum": "bugun"})
+        with CaptureQueriesContext(connection) as az:
+            self.client.get(self.url, {"gorunum": "bugun"})
+        for i in range(3, 30):
+            self.akt(self.takip(f"VB{i}", -i), i, T.EPOSTA)
+        with CaptureQueriesContext(connection) as cok:
+            r = self.client.get(self.url, {"gorunum": "bugun"})
+        self.assertEqual(len(r.context["satirlar"]), 30)
+        self.assertEqual(len(az), len(cok))
+
+
+class ErteleTest(Temel):
+    def setUp(self):
+        self.client.force_login(self.su)
+        self.bugun = tr_bugun()
+
+    def takip(self, n, **kw):
+        kw.setdefault("sonraki_adim", "TEKLİF GÖNDER")
+        return self.aday(f"ERT{n}", sonraki_adim_tarihi=gun(n, self.bugun), **kw)
+
+    def ertele(self, aday, g, **ek):
+        return self.client.post(reverse("core:aday_ertele", args=[aday.pk]), {"gun": g, **ek})
+
+    def test_gecikmis_takip_bugunden_sayilir_ve_not_aktivitesi(self):
+        a = self.takip(-6)
+        r = self.ertele(a, "3")
+        self.assertRedirects(r, "/crm/?gorunum=bugun", fetch_redirect_response=False)
+        a.refresh_from_db()
+        self.assertEqual((a.sonraki_adim_tarihi, a.sonraki_adim), (gun(3, self.bugun), "TEKLİF GÖNDER"))
+        akt = a.aktiviteler.get()
+        self.assertEqual((akt.tur, akt.tarih, akt.created_by), (T.NOT, self.bugun, self.su))
+        self.assertEqual(akt.aciklama, f"Takip ertelendi: {gun(-6, self.bugun):%d.%m} → {gun(3, self.bugun):%d.%m} (+3 gün)")
+
+    def test_ileri_tarihli_takip_o_tarihten_sayilir(self):
+        for g in (1, 3, 7):
+            a = self.takip(2, sonraki_adim=f"ADIM {g}")
+            self.ertele(a, str(g))
+            a.refresh_from_db()
+            self.assertEqual(a.sonraki_adim_tarihi, gun(2 + g, self.bugun), g)
+
+    def test_gecersiz_gun_400_hicbir_sey_degismez(self):
+        a = self.takip(-1)
+        for g in ("5", "0", "-1", "abc", ""):
+            self.assertEqual(self.ertele(a, g).status_code, 400, g)
+        a.refresh_from_db()
+        self.assertEqual((a.sonraki_adim_tarihi, a.aktiviteler.count()), (gun(-1, self.bugun), 0))
+
+    def test_get_405(self):
+        a = self.takip(-1)
+        self.assertEqual(self.client.get(reverse("core:aday_ertele", args=[a.pk])).status_code, 405)
+
+    def test_yetkisiz_ve_girissiz_reddedilir(self):
+        a = self.takip(-1)
+        self.client.force_login(User.objects.create_user("ert-yetkisiz", password="x"))
+        self.assertEqual(self.ertele(a, "3").status_code, 403)
+        self.client.logout()
+        r = self.ertele(a, "3")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn(reverse(settings.LOGIN_URL), r.url)
+        a.refresh_from_db()
+        self.assertEqual((a.sonraki_adim_tarihi, a.aktiviteler.count()), (gun(-1, self.bugun), 0))
+
+    def test_csrf_korumali(self):
+        a = self.takip(-1)
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(self.su)
+        self.assertEqual(c.post(reverse("core:aday_ertele", args=[a.pk]), {"gun": "3"}).status_code, 403)
+
+    def test_next_yerel_ise_oraya_doner_dis_adrese_gitmez(self):
+        a = self.takip(-1)
+        hedef = f"/crm/?gorunum=bugun&ulke={self.tr.pk}#aday-{a.pk}"
+        self.assertRedirects(self.ertele(a, "1", next=hedef), hedef, fetch_redirect_response=False)
+        self.assertRedirects(self.ertele(a, "1", next="https://example.com/x"), "/crm/?gorunum=bugun", fetch_redirect_response=False)
+
+    def test_tarihi_olmayan_aday_degismez(self):
+        a = self.aday("ERT-TARIHSIZ")
+        self.ertele(a, "3")
+        a.refresh_from_db()
+        self.assertEqual((a.sonraki_adim_tarihi, a.aktiviteler.count()), (None, 0))

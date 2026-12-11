@@ -1,0 +1,1 @@
+<div class="co-ad-satir"><a class="co-ad" href="{% url 'core:aday_musteri_detay' s.pk %}" title="{{ s.unvan }}">{{ s.unvan }}</a>{% if s.cari_id %}<span class="co-cari" title="Cariye dönüşmüş">Cari</span>{% endif %}{% for i in s.ikonlar %}<span class="co-ikon {{ i.ton }}" title="{{ i.ad }}" aria-label="{{ i.ad }}">{{ i.simge }}</span>{% endfor %}</div>

@@ -1,4 +1,5 @@
 """CRM ÖZETİ (dashboard): ülke bazında her adayın HANGİ KANALDAN aranıp EN SON NE yapıldığını tek tabloda gösterir; gözden kaçan adayları uyarı rozetleriyle yakalar.
+"Bugün" sekmesi (``bugun``): TÜM ülkelerde geciken, bugünkü ve önümüzdeki ``YAKINDA_GUN`` günün takipleri tek listede.
 
 Yalnız OKUR (yeni model/migration yok, hiçbir kayıt yazmaz). Tek sorgu: aday + ``annotate`` (soft-delete edilmiş aktiviteler sayılmaz) — son aktivite tarihi,
 kanal bazında (WhatsApp / E-posta / Telefon-Görüşme-Toplantı) son temas, aktivite sayısı ve son aktivitenin tür + açıklaması (korele Subquery, ``-tarih, -id``).
@@ -20,9 +21,14 @@ from django.db.models import Count, Max, OuterRef, Q, Subquery
 
 from core.metin import buyuk_harf_tr
 from core.models import AdayAktivite, AdayAsamaTanim, AdayMusteri, Ulke
+from core.templatetags.core_extras import wa_link
 
 SESSIZLIK_GUN = 30
 HAFTA_GUN = 7
+YAKINDA_GUN = 3
+# "Bugün" sekmesinin grupları: kod → (ad, ton). Sıra listedeki grup sırasıdır.
+GRUPLAR = (("geciken", "Geciken", "kirmizi"), ("bugun", "Bugün", "turuncu"), ("yakinda", "Yakında", "mavi"))
+GRUP_KODLARI = tuple(k for k, _a, _t in GRUPLAR)
 ACIKLAMA_UZUNLUK = 90
 _TEL_TURLERI = (AdayAktivite.Tur.TELEFON, AdayAktivite.Tur.GORUSME, AdayAktivite.Tur.TOPLANTI)
 
@@ -181,23 +187,73 @@ def ulke_listesi() -> list:
     return [{"id": u.pk, "ad": u.ad, "acik": u.acik, "toplam": u.toplam} for u in qs]
 
 
+def _aday_sorgusu():
+    """Silinmemiş adaylar + son temas/aktivite bilgileri (tek sorgu; silinmiş aktiviteler sayılmaz)."""
+    aktif = Q(aktiviteler__silindi=False)
+    son_sq = AdayAktivite.objects.filter(aday=OuterRef("pk"), silindi=False).order_by("-tarih", "-id")
+    return (AdayMusteri.objects.filter(silindi=False)
+            .select_related("tip", "potansiyel", "asama", "sehir", "ulke")
+            .annotate(
+                son_akt_tarih=Max("aktiviteler__tarih", filter=aktif),
+                son_wa_tarih=Max("aktiviteler__tarih", filter=aktif & Q(aktiviteler__tur=AdayAktivite.Tur.WHATSAPP)),
+                son_eposta_tarih=Max("aktiviteler__tarih", filter=aktif & Q(aktiviteler__tur=AdayAktivite.Tur.EPOSTA)),
+                son_tel_tarih=Max("aktiviteler__tarih", filter=aktif & Q(aktiviteler__tur__in=_TEL_TURLERI)),
+                akt_sayisi=Count("aktiviteler", filter=aktif),
+                son_akt_tur=Subquery(son_sq.values("tur")[:1]),
+                son_akt_aciklama=Subquery(son_sq.values("aciklama")[:1]),
+            )
+            .order_by("unvan", "pk"))
+
+
+def _wa_url(a):
+    """İlk WhatsApp işaretli numaranın wa.me linki (yalnız rakam). Mevcut kural (``wa_link``): ülke kodu '+' ile yazılmamış numaradan link üretilmez."""
+    for numara, isaretli in ((a.telefon, a.telefon_whatsapp), (a.telefon_2, a.telefon_2_whatsapp)):
+        if isaretli and (url := wa_link(numara)):
+            return url
+    return None
+
+
+def bugun(bugun_tarih: datetime.date) -> dict:
+    """"Bugün yapılacaklar": tüm ülkeler, kapalı aşamalar hariç; sonraki adım tarihi en geç bugün + ``YAKINDA_GUN`` olan adaylar (tek sorgu).
+    {'bugun', 'satirlar' [grup → tarih (eski önce) → potansiyel → unvan], 'ulkeler' [ülke bazında geciken/bugün/yakında sayımı]}."""
+    qs = (_aday_sorgusu()
+          .filter(sonraki_adim_tarihi__lte=bugun_tarih + datetime.timedelta(days=YAKINDA_GUN))
+          .exclude(asama__rol=AdayAsamaTanim.Rol.KAPALI))
+    satirlar = []
+    for a in qs:
+        s = _satir(a, bugun_tarih)
+        t = a.sonraki_adim_tarihi
+        s["grup"] = "geciken" if t < bugun_tarih else ("bugun" if t == bugun_tarih else "yakinda")
+        s["ulke_id"] = a.ulke_id or 0                                     # 0 = ülkesi girilmemiş
+        s["wa_url"] = _wa_url(a)
+        satirlar.append(s)
+    satirlar.sort(key=lambda s: (GRUP_KODLARI.index(s["grup"]), s["sonraki_adim_tarihi"], s["potansiyel"] is None,
+                                 s["potansiyel"]["sira"] if s["potansiyel"] else 0, s["unvan"]))
+    return {"bugun": bugun_tarih, "satirlar": satirlar, "ulkeler": ulke_sayimi(satirlar)}
+
+
+def ulke_sayimi(satirlar) -> list:
+    """"Bugün" satırlarının ülke bazında sayımı (en çok takibi olan ülke önce)."""
+    sayac = {}
+    for s in satirlar:
+        u = sayac.setdefault(s["ulke_id"], {"id": s["ulke_id"], "ad": s["ulke"] or "ÜLKE YOK", "toplam": 0, **{k: 0 for k in GRUP_KODLARI}})
+        u[s["grup"]] += 1
+        u["toplam"] += 1
+    return sorted(sayac.values(), key=lambda u: (-u["toplam"], u["ad"]))
+
+
+def grup_suz(satirlar, grup: str) -> list:
+    return [s for s in satirlar if not grup or s["grup"] == grup]
+
+
+def ulke_suz(satirlar, ulke_id) -> list:
+    return [s for s in satirlar if ulke_id is None or s["ulke_id"] == ulke_id]
+
+
 def ozet(ulke_id, bugun: datetime.date, kapalilar_dahil: bool = False) -> dict:
     """{'bugun', 'ulke_id', 'kapalilar_dahil', 'satirlar' [süzgeçsiz, adaylar unvan sıralı], 'kpi', 'asama_dagilimi', 'ulkeler'}.
     ``ulke_id`` None = tüm ülkeler. Sorgu sayısı aday sayısından bağımsızdır (2)."""
-    aktif = Q(aktiviteler__silindi=False)
-    son_sq = AdayAktivite.objects.filter(aday=OuterRef("pk"), silindi=False).order_by("-tarih", "-id")
-    qs = (AdayMusteri.objects.filter(silindi=False)
-          .select_related("tip", "potansiyel", "asama", "sehir", "ulke")
-          .annotate(
-              son_akt_tarih=Max("aktiviteler__tarih", filter=aktif),
-              son_wa_tarih=Max("aktiviteler__tarih", filter=aktif & Q(aktiviteler__tur=AdayAktivite.Tur.WHATSAPP)),
-              son_eposta_tarih=Max("aktiviteler__tarih", filter=aktif & Q(aktiviteler__tur=AdayAktivite.Tur.EPOSTA)),
-              son_tel_tarih=Max("aktiviteler__tarih", filter=aktif & Q(aktiviteler__tur__in=_TEL_TURLERI)),
-              akt_sayisi=Count("aktiviteler", filter=aktif),
-              son_akt_tur=Subquery(son_sq.values("tur")[:1]),
-              son_akt_aciklama=Subquery(son_sq.values("aciklama")[:1]),
-          )
-          .order_by("unvan", "pk"))
+    qs = _aday_sorgusu()
     if ulke_id is not None:
         qs = qs.filter(ulke_id=ulke_id)
     if not kapalilar_dahil:

@@ -1,0 +1,17 @@
+      <td class="co-durum{% if s.potansiyel %} potlu{% endif %}">
+        <span class="rozet rozet-notr co-asama-rozet" title="{{ s.asama.etiket }}">{{ s.asama.etiket }}</span>{% if s.potansiyel %}<span class="co-pot {{ s.potansiyel.nokta }}" title="Potansiyel: {{ s.potansiyel.etiket }}" aria-label="Potansiyel: {{ s.potansiyel.etiket }}"></span>{% endif %}
+        {% if s.tip.kod != "ADAY" %}<div class="co-tip-satir"><span class="rozet rozet-notr" title="{{ s.tip.etiket }}">{{ s.tip.etiket }}</span></div>{% endif %}
+      </td>
+      <td class="co-kanal">
+        {% if s.wa.durum == "kuruldu" %}<span class="co-k kuruldu" title="WhatsApp: ● kuruldu · {{ s.wa.tarih|date:'d.m.Y' }}" aria-label="WhatsApp: temas kuruldu"><svg><use href="#co-i-wa"/></svg></span>
+        {% elif s.wa.durum == "var" %}<span class="co-k var" title="WhatsApp: numara var, temas yok" aria-label="WhatsApp: numara var, temas yok"><svg><use href="#co-i-wa"/></svg></span>
+        {% else %}<span class="co-k yok" title="WhatsApp: numara yok" aria-label="WhatsApp: numara yok"><svg><use href="#co-i-wa"/></svg></span>{% endif %}
+        {% if s.eposta.durum == "kuruldu" %}<span class="co-k kuruldu{% if s.eposta.gecersiz %} cizgili{% endif %}" title="E-posta: ● kuruldu · {{ s.eposta.tarih|date:'d.m.Y' }}{% if s.eposta.gecersiz %} · adres geçersiz (bounce){% endif %}" aria-label="E-posta: temas kuruldu{% if s.eposta.gecersiz %}, adres geçersiz{% endif %}"><svg><use href="#co-i-eposta"/></svg></span>
+        {% elif s.eposta.durum == "var" %}<span class="co-k var" title="E-posta: adres var, temas yok" aria-label="E-posta: adres var, temas yok"><svg><use href="#co-i-eposta"/></svg></span>
+        {% elif s.eposta.durum == "gecersiz" %}<span class="co-k gecersiz cizgili" title="E-posta: geçersiz (adresler bounce)" aria-label="E-posta: geçersiz"><svg><use href="#co-i-eposta"/></svg></span>
+        {% else %}<span class="co-k yok" title="E-posta: adres yok" aria-label="E-posta: adres yok"><svg><use href="#co-i-eposta"/></svg></span>{% endif %}
+      </td>
+      <td class="co-son"{% if s.son_akt_aciklama %} title="{{ s.son_akt_aciklama }}"{% endif %}>
+        {% if s.son_akt_tarih %}<div class="co-son-ust"><span class="mono">{{ s.son_akt_tarih|date:"d.m.Y" }}</span><span class="co-tur-ikon" title="{{ s.son_akt_tur_etiket }}" aria-label="{{ s.son_akt_tur_etiket }}">{{ s.son_akt_ikon }}</span></div>
+        <div class="co-iki-satir">{{ s.son_akt_ozet }}</div>{% else %}<span class="co-yok">— hiç aktivite yok</span>{% endif %}
+      </td>

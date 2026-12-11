@@ -1,0 +1,60 @@
+{% comment %}CRM Özeti > Ülke özeti sekmesi.{% endcomment %}
+<div class="fo-kpi">
+  <a class="fo-kart{% if not uyari and asama_id is None %} secili{% endif %}" href="{{ kpi_url.toplam }}"
+     title="Toplam aday · {% if ulke_secili %}{{ ulke_secili.ad }}{% else %}tüm ülkeler{% endif %}{% if kapali %} · kapalılar dahil{% endif %}">
+    <span class="dg">{{ o.kpi.toplam }}</span><span class="et">Toplam</span></a>
+  <a class="fo-kart yesil{% if uyari == 'iki_kanal' %} secili{% endif %}" href="{{ kpi_url.iki_kanal }}"
+     title="İki kanaldan temas: WhatsApp + e-posta · yalnız WA {{ o.kpi.yalniz_wa }} · yalnız e-posta {{ o.kpi.yalniz_eposta }}">
+    <span class="dg">{{ o.kpi.iki_kanal }}</span><span class="et">İki kanal</span></a>
+  <a class="fo-kart turuncu{% if uyari == 'hic_temas_yok' %} secili{% endif %}" href="{{ kpi_url.hic_temas_yok }}" title="Hiç temas yok: hiç aktivite girilmemiş">
+    <span class="dg">{{ o.kpi.hic_temas_yok }}</span><span class="et">Temassız</span></a>
+  <a class="fo-kart kirmizi{% if uyari == 'adim_gecmis' %} secili{% endif %}" href="{{ kpi_url.adim_gecmis }}" title="Sonraki adımı geciken: tarihi geçmiş takip">
+    <span class="dg">{{ o.kpi.adim_gecmis }}</span><span class="et">Geciken</span></a>
+  <a class="fo-kart{% if uyari == 'uzun_sessizlik' %} secili{% endif %}" href="{{ kpi_url.uzun_sessizlik }}" title="30+ gün sessiz: son aktivite 30 gün ve daha eski">
+    <span class="dg">{{ o.kpi.uzun_sessizlik }}</span><span class="et">30+ gün sessiz</span></a>
+  <a class="fo-kart{% if uyari == 'hafta' %} secili{% endif %}" href="{{ kpi_url.hafta }}" title="Bu hafta yapılacak: önümüzdeki 7 gün">
+    <span class="dg">{{ o.kpi.hafta }}</span><span class="et">Bu hafta</span></a>
+</div>
+
+{% if asama_cipleri %}
+<nav class="co-asamalar" aria-label="Aşamaya göre süz">
+  {% for a in asama_cipleri %}<a class="co-asama{% if a.secili %} secili{% endif %}" href="{{ a.url }}">{{ a.etiket }} <b>{{ a.sayi }}</b></a>{% endfor %}
+</nav>
+{% endif %}
+
+{% if suzgec_ad %}
+<p class="co-suzgec"><span class="rozet rozet-notr">Süzgeç: {{ suzgec_ad }}</span> <a href="{{ filtre_temizle_url }}">✕ Süzgeci kaldır</a>
+  <span class="co-soluk">{{ satirlar|length }} / {{ o.kpi.toplam }} aday</span></p>
+{% endif %}
+
+<div class="tablo-kapsayici co-kapsayici">
+<table class="co-tablo">
+  <colgroup><col style="width:22%"><col style="width:13%"><col style="width:9%"><col style="width:26%"><col style="width:22%"><col style="width:8%"></colgroup>
+  <thead><tr>
+    <th class="co-th-sira"><a href="{{ sirala_url.unvan }}" title="Firmaya göre sırala">Firma{% if sirala == "unvan" %} ▲{% endif %}</a></th>
+    <th class="co-th-sira"><a href="{{ sirala_url.potansiyel }}" title="Potansiyele göre sırala">Durum{% if sirala == "potansiyel" %} ▲{% endif %}</a></th>
+    <th>Kanal</th>
+    <th class="co-th-sira"><a href="{{ sirala_url.son }}" title="Son aktivite eskiden yeniye">Son aktivite{% if sirala == "son" %} ▲{% endif %}</a></th>
+    <th class="co-th-sira"><a href="{{ sirala_url.adim }}" title="Geciken sonraki adım önce">Sonraki adım{% if sirala == "adim" %} ▲{% endif %}</a></th>
+    <th class="co-th-islem" aria-label="İşlem"></th>
+  </tr></thead>
+  <tbody>
+  {% for s in satirlar %}
+    <tr>
+      <td class="co-firma">
+        {% include "core/_crm_firma_ad.html" %}
+        <div class="co-alt">{% if s.ilgili_kisi %}{{ s.ilgili_kisi }}{% endif %}{% if s.ilgili_kisi and s.sehir %} · {% endif %}{% if s.sehir %}{{ s.sehir }}{% endif %}{% if ulke_id is None and s.ulke %}{% if s.ilgili_kisi or s.sehir %} · {% endif %}{{ s.ulke }}{% endif %}</div>
+      </td>
+      {% include "core/_crm_hucreler.html" %}
+      <td class="co-sonraki">
+        {% if s.sonraki_adim_tarihi %}<div><span class="co-tarih {{ s.adim_durum }}">{{ s.sonraki_adim_tarihi|date:"d.m.Y" }}{% if s.adim_durum == "gecmis" %} · {{ s.adim_gecikme }} gün{% endif %}</span></div>{% endif %}
+        {% if s.sonraki_adim %}<div class="co-iki-satir" title="{{ s.sonraki_adim }}">{{ s.sonraki_adim }}</div>{% elif not s.sonraki_adim_tarihi %}<span class="co-yok">— yok</span>{% endif %}
+      </td>
+      <td class="co-islem">{% if not s.cari_id %}<a class="co-ekle" href="{% url 'core:aday_aktivite_ekle' s.pk %}">+ Aktivite</a>{% endif %}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6" class="co-bos yardim" style="text-align:center">{% if suzgec_ad %}Bu süzgeçle eşleşen aday yok.{% elif ulke_id %}Bu ülkede aday yok.{% else %}Aday yok.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

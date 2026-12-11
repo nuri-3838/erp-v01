@@ -18,6 +18,7 @@ from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Subquery, 
 from django.db.models.functions import Replace
 from django.forms import formset_factory
 from django.http import (
+    HttpResponseBadRequest,
     FileResponse, Http404, HttpResponse, HttpResponsePermanentRedirect, JsonResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
@@ -6614,8 +6615,47 @@ def _aday_duzenlenebilir_kontrol(request, aday):
 
 @ekran_gerekli("aday_musteriler")
 def crm_ozeti(request):
-    """CRM ÖZETİ (dashboard): ülke bazında her adayın kanal durumu (WhatsApp / e-posta) + son aktivite + sonraki adım + gözden kaçan uyarıları (yalnız okur;
-    seçilen ülke yalnız oturumda tutulur). GET: ulke (id; boş = Tümü; verilmezse oturumdaki son seçim), kapali=1, uyari=<kod>, asama=<id>,
+    """CRM ÖZETİ (dashboard, yalnız okur). İki sekme: gorunum=bugun (varsayılan; tüm ülkelerin geciken/bugünkü/yaklaşan takipleri) ve gorunum=ulke
+    (ülke bazında her adayın kanal durumu + son aktivite + sonraki adım + uyarılar). Son seçilen sekme oturumda tutulur."""
+    gorunum = request.GET.get("gorunum")
+    if gorunum in ("bugun", "ulke"):
+        request.session["crm_ozet_gorunum"] = gorunum
+    else:
+        gorunum = request.session.get("crm_ozet_gorunum") or "bugun"
+    return _crm_bugun(request) if gorunum == "bugun" else _crm_ulke(request)
+
+
+def _crm_bugun(request):
+    """"Bugün" sekmesi. GET: grup=geciken|bugun|yakinda, ulke=<id> (yalnız bu sekmede; 0 = ülkesi girilmemiş). İki süzgeç birlikte çalışır;
+    her sayaç diğer süzgeç uygulanmış haliyle sayılır, böylece üstündeki sayı tıklayınca listelenen satır sayısıdır."""
+    b = crm_ozet_servis.bugun(tr_bugun())
+    grup = request.GET.get("grup") or ""
+    grup = grup if grup in crm_ozet_servis.GRUP_KODLARI else ""
+    ham = (request.GET.get("ulke") or "").strip()
+    ulke_id = int(ham) if ham.isdecimal() else None
+
+    def url(**degisen):
+        p = {"gorunum": "bugun", "grup": grup, "ulke": "" if ulke_id is None else ulke_id}
+        p.update(degisen)
+        return "?" + urlencode({k: v for k, v in p.items() if v != ""})
+    ulkede = crm_ozet_servis.ulke_suz(b["satirlar"], ulke_id)
+    grupta = crm_ozet_servis.grup_suz(b["satirlar"], grup)
+    satirlar = crm_ozet_servis.grup_suz(ulkede, grup)
+    kartlar = [{"kod": k, "ad": "Önümüzdeki 3 gün" if k == "yakinda" else ad, "ton": ton, "sayi": len(crm_ozet_servis.grup_suz(ulkede, k)),
+                "secili": k == grup, "url": url(grup="" if k == grup else k)} for k, ad, ton in crm_ozet_servis.GRUPLAR]
+    cipler = [{**u, "sayi": len(crm_ozet_servis.ulke_suz(grupta, u["id"])), "secili": u["id"] == ulke_id,
+               "url": url(ulke="" if u["id"] == ulke_id else u["id"])} for u in b["ulkeler"]]
+    gruplar = [{"kod": k, "ad": ad, "ton": ton, "satirlar": s} for k, ad, ton in crm_ozet_servis.GRUPLAR
+               if (s := crm_ozet_servis.grup_suz(satirlar, k))]
+    return render(request, "core/crm_ozet.html", {
+        "gorunum": "bugun", "b": b, "satirlar": satirlar, "gruplar": gruplar, "kartlar": kartlar,
+        "ulke_cipleri": [c for c in cipler if c["sayi"] or c["secili"]], "grup": grup, "ulke_id": ulke_id,
+        "filtre_temizle_url": url(grup="", ulke=""), "geri_url": reverse("core:crm_ozet") + url(),
+    })
+
+
+def _crm_ulke(request):
+    """"Ülke özeti" sekmesi. GET: ulke (id; boş = Tümü; verilmezse oturumdaki son seçim), kapali=1, uyari=<kod>, asama=<id>,
     sirala=adim|son|potansiyel|unvan."""
     if "ulke" in request.GET:                                         # açık seçim (boş = Tümü) oturuma yazılır
         ham = (request.GET.get("ulke") or "").strip()
@@ -6639,6 +6679,7 @@ def crm_ozeti(request):
         p = {"ulke": "" if ulke_id is None else ulke_id, "kapali": "1" if kapali else "", "uyari": uyari,
              "asama": "" if asama_id is None else asama_id, "sirala": sirala if sirala != "adim" else ""}
         p.update(degisen)
+        p["gorunum"] = "ulke"
         return "?" + urlencode({k: v for k, v in p.items() if v not in ("", None) or k == "ulke"})
     uyari_ad = crm_ozet_servis.UYARI_AD.get(uyari) or {"hafta": "Bu hafta yapılacak", "iki_kanal": "İki kanaldan temas"}.get(uyari, "")
     asama_ad = next((a["etiket"] for a in o["asama_dagilimi"] if a["id"] == asama_id), "Seçili aşama") if asama_id is not None else ""
@@ -6646,7 +6687,7 @@ def crm_ozeti(request):
     asama_cipleri = [{**a, "secili": a["id"] == asama_id, "url": url(uyari="", asama="" if a["id"] == asama_id else a["id"])}
                      for a in o["asama_dagilimi"]]
     return render(request, "core/crm_ozet.html", {
-        "o": o, "satirlar": satirlar, "ulke_id": ulke_id, "kapali": kapali, "uyari": uyari, "sirala": sirala, "asama_id": asama_id,
+        "gorunum": "ulke", "o": o, "satirlar": satirlar, "ulke_id": ulke_id, "kapali": kapali, "uyari": uyari, "sirala": sirala, "asama_id": asama_id,
         "suzgec_ad": " · ".join(x for x in (uyari_ad, asama_ad) if x), "asama_cipleri": asama_cipleri,
         "kpi_url": {k: url(uyari=k if k != "toplam" else "", asama="") for k in ("toplam", "iki_kanal", "hic_temas_yok", "adim_gecmis", "uzun_sessizlik", "hafta")},
         "sirala_url": {k: url(sirala=k if k != "adim" else "") for k in crm_ozet_servis.SIRALAMALAR},
@@ -7168,6 +7209,28 @@ def aday_aktivite_ekle(request, aday_pk):
             "sonraki_adim": aday.sonraki_adim, "sonraki_adim_tarihi": aday.sonraki_adim_tarihi})
     return render(request, "core/aday_aktivite_form.html",
                   {"form": form, "baslik": "Yeni Aktivite", "aday": aday})
+
+
+@ekran_gerekli("aday_musteriler")
+@require_POST
+def aday_ertele(request, pk):
+    """CRM Özeti "Ertele" (paneldeki tek yazma işlemi): POST gun ∈ {1, 3, 7}. Yetki aday düzenleme ile aynı (cariye dönüşmüş aday salt okunur)."""
+    aday = get_object_or_404(AdayMusteri, pk=pk, silindi=False)
+    gun = request.POST.get("gun") or ""
+    if gun not in {str(g) for g in aday_servis.ERTELEME_GUNLERI}:
+        return HttpResponseBadRequest("Geçersiz erteleme süresi.")
+    engel = _aday_duzenlenebilir_kontrol(request, aday)
+    if engel:
+        return engel
+    try:
+        yeni = aday_servis.aday_takip_ertele(aday, int(gun), bugun=tr_bugun(), kullanici=request.user)
+        messages.success(request, f"Takip ertelendi — {aday.unvan}: {yeni:%d.%m.%Y}.")
+    except aday_servis.AdayHatasi as e:
+        messages.error(request, str(e))
+    sonraki = request.POST.get("next")
+    if sonraki and url_has_allowed_host_and_scheme(sonraki, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(sonraki)
+    return redirect(reverse("core:crm_ozet") + "?gorunum=bugun")
 
 
 @ekran_gerekli("aday_musteriler")

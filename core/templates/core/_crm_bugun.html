@@ -1,0 +1,58 @@
+{% comment %}CRM Özeti > Bugün sekmesi: tüm ülkelerde geciken / bugünkü / önümüzdeki 3 günün takipleri.{% endcomment %}
+<div class="fo-kpi uc">
+  {% for k in kartlar %}<a class="fo-kart {{ k.ton }}{% if k.secili %} secili{% endif %}" href="{{ k.url }}"><span class="dg">{{ k.sayi }}</span><span class="et">{{ k.ad }}</span></a>
+  {% endfor %}
+</div>
+
+{% if ulke_cipleri %}
+<nav class="co-asamalar" aria-label="Ülkeye göre süz">
+  {% for u in ulke_cipleri %}<a class="co-asama{% if u.secili %} secili{% endif %}" href="{{ u.url }}" title="Geciken {{ u.geciken }} · bugün {{ u.bugun }} · yakında {{ u.yakinda }}">{{ u.ad }} <b>{{ u.sayi }}</b></a>{% endfor %}
+</nav>
+{% endif %}
+
+{% if grup or ulke_id is not None %}
+<p class="co-suzgec"><a href="{{ filtre_temizle_url }}">✕ Süzgeci kaldır</a> <span class="co-soluk">{{ satirlar|length }} / {{ b.satirlar|length }} takip</span></p>
+{% endif %}
+
+{% if not satirlar %}
+<p class="co-bos-bugun">{% if b.satirlar %}Bu süzgeçle eşleşen takip yok.{% else %}Bugün için geciken ya da planlı takip yok 🎉{% endif %}</p>
+{% else %}
+<div class="tablo-kapsayici co-kapsayici co-bugun">
+<table class="co-tablo">
+  <colgroup><col style="width:22%"><col style="width:13%"><col style="width:9%"><col style="width:18%"><col style="width:22%"><col style="width:16%"></colgroup>
+  <thead><tr><th>Firma</th><th>Durum</th><th>Kanal</th><th>Son aktivite</th><th>Sonraki adım</th><th class="co-th-islem" aria-label="İşlem"></th></tr></thead>
+  <tbody>
+  {% for g in gruplar %}
+    <tr class="co-grup {{ g.ton }}"><td colspan="6">{{ g.ad }} · {{ g.satirlar|length }}</td></tr>
+    {% for s in g.satirlar %}
+    <tr id="aday-{{ s.pk }}">
+      <td class="co-firma">
+        {% include "core/_crm_firma_ad.html" %}
+        <div class="co-alt">{% if s.ulke %}{{ s.ulke }}{% endif %}{% if s.ulke and s.ilgili_kisi %} · {% endif %}{{ s.ilgili_kisi }}</div>
+      </td>
+      {% include "core/_crm_hucreler.html" %}
+      <td class="co-sonraki">
+        <div><span class="co-tarih {% if s.grup == 'geciken' %}gecmis{% elif s.grup == 'bugun' %}hafta{% else %}mavi{% endif %}">{{ s.sonraki_adim_tarihi|date:"d.m.Y" }}</span>{% if s.grup == "geciken" %}<span class="co-gecikme">{{ s.adim_gecikme }} gün gecikti</span>{% endif %}</div>
+        {% if s.sonraki_adim %}<div class="co-iki-satir" title="{{ s.sonraki_adim }}">{{ s.sonraki_adim }}</div>{% endif %}
+      </td>
+      <td class="co-islem co-uclu"><div class="co-dugmeler">
+        {% if not s.cari_id %}<a class="co-ekle" href="{% url 'core:aday_aktivite_ekle' s.pk %}?next={{ geri_url|urlencode }}%23aday-{{ s.pk }}">+ Aktivite</a>{% endif %}
+        {% if s.wa_url %}<a class="co-ekle co-wa" href="{{ s.wa_url }}" target="_blank" rel="noopener noreferrer" title="WhatsApp'ta aç" aria-label="WhatsApp'ta aç"><svg><use href="#co-i-wa"/></svg><span>WhatsApp</span></a>{% endif %}
+        {% if not s.cari_id %}<details class="co-ertele"><summary class="co-ekle">Ertele ▾</summary>
+          <form method="post" action="{% url 'core:aday_ertele' s.pk %}" class="co-menu">{% csrf_token %}<input type="hidden" name="next" value="{{ geri_url }}#aday-{{ s.pk }}">
+            <button type="submit" name="gun" value="1">+1 gün</button><button type="submit" name="gun" value="3">+3 gün</button><button type="submit" name="gun" value="7">+7 gün</button>
+          </form></details>{% endif %}
+      </div></td>
+    </tr>
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<script>
+  // Açık "Ertele" menüsü dışarı tıklanınca kapanır.
+  document.addEventListener('click', function (e) {
+    document.querySelectorAll('details.co-ertele[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+  });
+</script>
+{% endif %}

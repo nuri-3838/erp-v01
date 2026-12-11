@@ -410,6 +410,7 @@ urlpatterns = [
     path("crm/adaylar/<int:pk>/", views.aday_musteri_detay, name="aday_musteri_detay"),
     path("crm/adaylar/<int:pk>/duzenle/", views.aday_musteri_duzenle, name="aday_musteri_duzenle"),
     path("crm/adaylar/<int:pk>/sil/", views.aday_musteri_sil, name="aday_musteri_sil"),
+    path("crm/adaylar/<int:pk>/ertele/", views.aday_ertele, name="aday_ertele"),
     path("crm/adaylar/<int:pk>/cariye-donustur/", views.aday_cariye_donustur,
          name="aday_cariye_donustur"),
     path("crm/adaylar/<int:aday_pk>/yetkili/ekle/", views.aday_yetkili_ekle,

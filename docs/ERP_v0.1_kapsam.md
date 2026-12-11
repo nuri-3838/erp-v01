@@ -270,3 +270,11 @@ Her sürüm, bir öncekinin "bitti" kutuları dolmadan başlamaz.
 - **Yapıldı (kullanıcının açık isteği):** CRM modül adına tıklayınca açılan "CRM Özeti" paneli (`core:crm_ozet`, `/crm/`): ülke bazında aday başına WhatsApp / e-posta kanal durumu, son aktivite, sonraki adım, gözden kaçan uyarıları ve KPI kartları. Yalnız okur; yeni model/migration yok (`core/services/crm_ozet.py`).
 - **Kapsam DIŞI (yapılmadı, buraya not):** Excel'e aktarma · toplu işlem (çoklu aday seçip aktivite/aşama/adım atama) · grafik · Gmail/WhatsApp'tan otomatik veri çekme (aktivite girişi elle kalır).
 - Karar: kapalı aşama = `AdayAsamaTanim.rol == KAPALI`; `CARI` rollü (cariye dönüşmüş) adaylar panelde görünür (mevcut liste sekme kuralıyla aynı) — gürültü yaratırsa ayrı bir karar konusu.
+
+## Yol haritası notu (2026-12-11) — CRM Özeti Faz 1 "Bugün yapılacaklar"
+- **Yapıldı (kullanıcının açık isteği):** /crm/ panelinde "Bugün" sekmesi (varsayılan): tüm ülkelerde geciken / bugünkü / 3 gün içindeki takipler; WhatsApp linki ve "Ertele" (+1/+3/+7 gün, paneldeki tek yazma işlemi, NOT aktivitesi bırakır). Yeni model/migration yok.
+- **Kapsam DIŞI (yapılmadı, buraya not):**
+  - Faz 2 · Teklif takibi: taslakta kalan, süresi dolan, "Gönderildi" olup 7+ gündür yanıtsız teklifler; kart ve PDF linkiyle.
+  - Faz 3 · Ülke karşılaştırma tablosu: tüm ülkeler tek tabloda; aşama dağılımı, geciken, sessiz, teklif sayısı.
+  - Faz 4 · Hızlı işlem modalı: sayfadan çıkmadan aktivite ekleme, aşama ve sonraki adım değiştirme.
+  - Excel'e aktarma · grafik · Gmail/WhatsApp'tan otomatik veri çekme.
