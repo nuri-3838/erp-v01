@@ -32,6 +32,9 @@ ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,lo
 
 CSRF_TRUSTED_ORIGINS = [h for h in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if h]
 
+# Django yonetim panelinin yolu. Canlida .env'deki ADMIN_URL ile tahmin edilemez bir adrese alinir (adres repoya yazilmaz); tanimsizsa "admin/".
+ADMIN_URL = (os.environ.get("ADMIN_URL", "").strip().strip("/") or "admin") + "/"
+
 
 # Application definition
 INSTALLED_APPS = [
@@ -158,8 +161,10 @@ if not DEBUG:
 # Yalniz prod (DEBUG=False) aktif; WSL/dev ve test (DEBUG=True) KAPALI ->
 # yerel gelistirme/giris ve test suite bozulmaz.
 AXES_ENABLED = not DEBUG
-AXES_FAILURE_LIMIT = 5                                   # 5 hatali deneme -> kilit
+AXES_FAILURE_LIMIT = 5                                   # ayni kullanici adi + IP: 5 hatali deneme -> kilit
+GIRIS_IP_HATA_SINIRI = 20                               # ayni IP'den (ad ne olursa olsun) toplam 20 hata -> IP kilitli
 AXES_COOLOFF_TIME = timedelta(minutes=30)               # 30 dk sonra otomatik acilir
-AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]  # kullanici + IP kombinasyonu
+AXES_LOCKOUT_PARAMETERS = "core.giris_kilidi.kilit_parametreleri"   # kullanici+IP ve (esik asilinca) yalniz IP
+AXES_CLIENT_IP_CALLABLE = "core.ip.giris_istemci_ip"    # nginx arkasinda gercek IP (yalniz guvenilir proxy'nin X-Real-IP basligi)
 AXES_RESET_ON_SUCCESS = True                            # basarili giriste sayac sifir
 AXES_LOCKOUT_TEMPLATE = "registration/kilitlendi.html"  # Turkce, sik kilit sayfasi

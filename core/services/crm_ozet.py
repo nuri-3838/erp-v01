@@ -21,6 +21,7 @@ from django.db.models import Count, Max, OuterRef, Q, Subquery
 
 from core.metin import buyuk_harf_tr
 from core.models import AdayAktivite, AdayAsamaTanim, AdayMusteri, Ulke
+from core.services.aday import ERTELEME_ONEKI
 from core.templatetags.core_extras import wa_link
 
 SESSIZLIK_GUN = 30
@@ -188,9 +189,13 @@ def ulke_listesi() -> list:
 
 
 def _aday_sorgusu():
-    """Silinmemiş adaylar + son temas/aktivite bilgileri (tek sorgu; silinmiş aktiviteler sayılmaz)."""
-    aktif = Q(aktiviteler__silindi=False)
-    son_sq = AdayAktivite.objects.filter(aday=OuterRef("pk"), silindi=False).order_by("-tarih", "-id")
+    """Silinmemiş adaylar + son temas/aktivite bilgileri (tek sorgu). Silinmiş aktiviteler ve erteleme notları (``ERTELEME_ONEKI``) sayılmaz:
+    ertelemek temas değildir; son aktivite, "hiç temas yok" ve sessizlik hesabı değişmez (notlar adayın aktivite geçmişinde durur)."""
+    erteleme = Q(aktiviteler__tur=AdayAktivite.Tur.NOT, aktiviteler__aciklama__startswith=ERTELEME_ONEKI)
+    aktif = Q(aktiviteler__silindi=False) & ~erteleme
+    son_sq = (AdayAktivite.objects.filter(aday=OuterRef("pk"), silindi=False)
+              .exclude(tur=AdayAktivite.Tur.NOT, aciklama__startswith=ERTELEME_ONEKI)
+              .order_by("-tarih", "-id"))
     return (AdayMusteri.objects.filter(silindi=False)
             .select_related("tip", "potansiyel", "asama", "sehir", "ulke")
             .annotate(

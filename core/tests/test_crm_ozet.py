@@ -752,3 +752,72 @@ class ErteleTest(Temel):
         self.ertele(a, "3")
         a.refresh_from_db()
         self.assertEqual((a.sonraki_adim_tarihi, a.aktiviteler.count()), (None, 0))
+
+
+class ErtelemeNotuTest(Temel):
+    """Erteleme notu temas sayılmaz: son aktivite, "hiç temas yok" ve "30+ gün sessiz" değişmez; not adayın geçmişinde görünür."""
+
+    def setUp(self):
+        self.client.force_login(self.su)
+        self.bugun = tr_bugun()
+
+    def takip(self, unvan, temas_gun_once=None, tur=T.WHATSAPP):
+        a = self.aday(unvan, sonraki_adim_tarihi=gun(-2, self.bugun))
+        if temas_gun_once is not None:
+            AdayAktivite.objects.create(aday=a, tarih=gun(-temas_gun_once, self.bugun), tur=tur, aciklama="fiyat listesi gönderildi")
+        return a
+
+    def ertele(self, a):
+        self.assertEqual(self.client.post(reverse("core:aday_ertele", args=[a.pk]), {"gun": "3"}).status_code, 302)
+
+    def panel_satirlari(self, a):
+        """Aynı adayın iki sekmedeki satırı."""
+        for satirlar in (crm_ozet.bugun(self.bugun)["satirlar"], crm_ozet.ozet(None, self.bugun)["satirlar"]):
+            yield next(s for s in satirlar if s["pk"] == a.pk)
+
+    def test_ertele_sonrasi_son_aktivite_degismez(self):
+        a = self.takip("SON-AKT", 5)
+        onceki = [(s["son_akt_tarih"], s["son_akt_tur"], s["son_akt_aciklama"], s["akt_sayisi"]) for s in self.panel_satirlari(a)]
+        self.ertele(a)
+        sonraki = [(s["son_akt_tarih"], s["son_akt_tur"], s["son_akt_aciklama"], s["akt_sayisi"]) for s in self.panel_satirlari(a)]
+        self.assertEqual(sonraki, onceki)
+        self.assertEqual(sonraki[0], (gun(-5, self.bugun), T.WHATSAPP, "fiyat listesi gönderildi", 1))
+        r = self.client.get(reverse("core:crm_ozet"), {"gorunum": "bugun"})
+        self.assertContains(r, "fiyat listesi gönderildi")
+        self.assertNotContains(r, "Takip ertelendi: ")
+
+    def test_40_gun_once_temas_edilen_ertelenince_hala_sessiz(self):
+        a = self.takip("SESSIZ", 40)
+        self.ertele(a)
+        for s in self.panel_satirlari(a):
+            self.assertIn("uzun_sessizlik", s["uyari_kodlari"])
+        self.assertEqual(crm_ozet.ozet(None, self.bugun)["kpi"]["uzun_sessizlik"], 1)
+
+    def test_hic_temas_edilmeyen_ertelenince_hala_temassiz(self):
+        a = self.takip("TEMASSIZ")
+        self.ertele(a)
+        for s in self.panel_satirlari(a):
+            self.assertIn("hic_temas_yok", s["uyari_kodlari"])
+            self.assertIsNone(s["son_akt_tarih"])
+
+    def test_elle_yazilan_not_sayilmaya_devam_eder(self):
+        a = self.takip("ELLE-NOT", 40)
+        AdayAktivite.objects.create(aday=a, tarih=self.bugun, tur=T.NOT, aciklama="Müşteri takip istemedi, sonra aranacak")
+        for s in self.panel_satirlari(a):
+            self.assertEqual((s["son_akt_tarih"], s["son_akt_tur"]), (self.bugun, T.NOT))
+            self.assertNotIn("uzun_sessizlik", s["uyari_kodlari"])
+
+    def test_not_adayin_aktivite_gecmisinde_gorunur(self):
+        a = self.takip("GECMIS", 5)
+        self.ertele(a)
+        self.assertContains(self.client.get(reverse("core:aday_musteri_detay", args=[a.pk])), "Takip ertelendi:")
+
+    def test_erteleme_notlariyla_sorgu_sayisi_sabit(self):
+        for i in range(3):
+            self.ertele(self.takip(f"S{i}", i + 1))
+        with self.assertNumQueries(1):
+            self.assertEqual(len(crm_ozet.bugun(self.bugun)["satirlar"]), 3)
+        for i in range(3, 12):
+            self.ertele(self.takip(f"S{i}", i + 1))
+        with self.assertNumQueries(1):
+            self.assertEqual(len(crm_ozet.bugun(self.bugun)["satirlar"]), 12)

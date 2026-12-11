@@ -29,6 +29,7 @@ from core.sayi import SayiHatasi, parse_tr
 AKTIVITE_IZINLI_UZANTI = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf"}
 AKTIVITE_MAKS_BOYUT = 10 * 1024 * 1024   # 10 MB
 ERTELEME_GUNLERI = (1, 3, 7)
+ERTELEME_ONEKI = "Takip ertelendi:"      # erteleme notunun işareti: CRM Özeti bu notları temas/son aktivite saymaz
 
 
 class AdayHatasi(ValueError):
@@ -365,7 +366,7 @@ def aday_takip_ertele(aday, gun: int, *, bugun: datetime.date, kullanici=None) -
         kayit.updated_by = kullanici
         kayit.save(update_fields=["sonraki_adim_tarihi", "updated_by", "updated_at"])
         aday_aktivite_ekle(kayit, tarih=bugun, tur=AdayAktivite.Tur.NOT, kullanici=kullanici,
-                           aciklama=f"Takip ertelendi: {eski:%d.%m} → {yeni:%d.%m} (+{gun} gün)")
+                           aciklama=f"{ERTELEME_ONEKI} {eski:%d.%m} → {yeni:%d.%m} (+{gun} gün)")
     return yeni
 
 
