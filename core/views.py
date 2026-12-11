@@ -6615,7 +6615,8 @@ def _aday_duzenlenebilir_kontrol(request, aday):
 @ekran_gerekli("aday_musteriler")
 def crm_ozeti(request):
     """CRM ÖZETİ (dashboard): ülke bazında her adayın kanal durumu (WhatsApp / e-posta) + son aktivite + sonraki adım + gözden kaçan uyarıları (yalnız okur;
-    seçilen ülke yalnız oturumda tutulur). GET: ulke (id; boş = Tümü; verilmezse oturumdaki son seçim), kapali=1, uyari=<kod>, sirala=adim|son|potansiyel|unvan."""
+    seçilen ülke yalnız oturumda tutulur). GET: ulke (id; boş = Tümü; verilmezse oturumdaki son seçim), kapali=1, uyari=<kod>, asama=<id>,
+    sirala=adim|son|potansiyel|unvan."""
     if "ulke" in request.GET:                                         # açık seçim (boş = Tümü) oturuma yazılır
         ham = (request.GET.get("ulke") or "").strip()
         ulke_id = int(ham) if ham.isdigit() else None
@@ -6628,19 +6629,28 @@ def crm_ozeti(request):
     uyari = uyari if uyari in crm_ozet_servis.FILTRE_KODLARI else ""
     sirala = request.GET.get("sirala") or "adim"
     sirala = sirala if sirala in crm_ozet_servis.SIRALAMALAR else "adim"
+    ham_asama = (request.GET.get("asama") or "").strip()
+    asama_id = int(ham_asama) if ham_asama.isdecimal() else None
     o = crm_ozet_servis.ozet(ulke_id, tr_bugun(), kapalilar_dahil=kapali)
-    satirlar = crm_ozet_servis.sirala(crm_ozet_servis.filtrele(o["satirlar"], uyari), sirala)
+    suzulen = crm_ozet_servis.asama_filtrele(crm_ozet_servis.filtrele(o["satirlar"], uyari), asama_id)
+    satirlar = crm_ozet_servis.sirala(suzulen, sirala)
 
     def url(**degisen):
-        p = {"ulke": "" if ulke_id is None else ulke_id, "kapali": "1" if kapali else "", "uyari": uyari, "sirala": sirala if sirala != "adim" else ""}
+        p = {"ulke": "" if ulke_id is None else ulke_id, "kapali": "1" if kapali else "", "uyari": uyari,
+             "asama": "" if asama_id is None else asama_id, "sirala": sirala if sirala != "adim" else ""}
         p.update(degisen)
         return "?" + urlencode({k: v for k, v in p.items() if v not in ("", None) or k == "ulke"})
+    uyari_ad = crm_ozet_servis.UYARI_AD.get(uyari) or {"hafta": "Bu hafta yapılacak", "iki_kanal": "İki kanaldan temas"}.get(uyari, "")
+    asama_ad = next((a["etiket"] for a in o["asama_dagilimi"] if a["id"] == asama_id), "Seçili aşama") if asama_id is not None else ""
+    # KPI kartı ve aşama rozeti TEK süzgeçtir (biri seçilince diğeri kalkar): üstlerindeki sayı her zaman listelenen satır sayısıyla tutar.
+    asama_cipleri = [{**a, "secili": a["id"] == asama_id, "url": url(uyari="", asama="" if a["id"] == asama_id else a["id"])}
+                     for a in o["asama_dagilimi"]]
     return render(request, "core/crm_ozet.html", {
-        "o": o, "satirlar": satirlar, "ulke_id": ulke_id, "kapali": kapali, "uyari": uyari, "sirala": sirala,
-        "uyari_ad": crm_ozet_servis.UYARI_AD.get(uyari) or {"hafta": "Bu hafta yapılacak", "iki_kanal": "İki kanaldan temas"}.get(uyari, ""),
-        "kpi_url": {k: url(uyari=k if k != "toplam" else "") for k in ("toplam", "iki_kanal", "hic_temas_yok", "adim_gecmis", "uzun_sessizlik", "hafta")},
+        "o": o, "satirlar": satirlar, "ulke_id": ulke_id, "kapali": kapali, "uyari": uyari, "sirala": sirala, "asama_id": asama_id,
+        "suzgec_ad": " · ".join(x for x in (uyari_ad, asama_ad) if x), "asama_cipleri": asama_cipleri,
+        "kpi_url": {k: url(uyari=k if k != "toplam" else "", asama="") for k in ("toplam", "iki_kanal", "hic_temas_yok", "adim_gecmis", "uzun_sessizlik", "hafta")},
         "sirala_url": {k: url(sirala=k if k != "adim" else "") for k in crm_ozet_servis.SIRALAMALAR},
-        "filtre_temizle_url": url(uyari=""),
+        "filtre_temizle_url": url(uyari="", asama=""),
         "ulke_secili": next((u for u in o["ulkeler"] if u["id"] == ulke_id), None),
     })
 

@@ -18,6 +18,7 @@ import datetime
 
 from django.db.models import Count, Max, OuterRef, Q, Subquery
 
+from core.metin import buyuk_harf_tr
 from core.models import AdayAktivite, AdayAsamaTanim, AdayMusteri, Ulke
 
 SESSIZLIK_GUN = 30
@@ -41,6 +42,34 @@ UYARI_TON = {k: ton for k, _ad, ton in UYARILAR}
 # Tablo süzgeci: uyarı kodları + KPI kartlarının süzgeçleri (uyarı rozeti olmayanlar).
 FILTRE_KODLARI = tuple(k for k, _a, _t in UYARILAR) + ("hafta", "iki_kanal")
 SIRALAMALAR = ("adim", "son", "potansiyel", "unvan")
+TUR_IKON = {"GORUSME": "🤝", "TELEFON": "📞", "TOPLANTI": "👥", "EPOSTA": "✉\ufe0e", "WHATSAPP": "💬", "NOT": "📝"}
+# Potansiyel noktasının rengi (CSS sınıfı); kullanıcı tanımlı diğer potansiyeller gri.
+POTANSIYEL_NOKTA = {"YUKSEK": "yuksek", "ORTA": "orta", "DUSUK": "dusuk"}
+_TR_KUCUK = str.maketrans({"I": "ı", "İ": "i"})
+
+
+def normal_harf(ad: str) -> str:
+    """Yalnız GÖRÜNÜM: tamamı büyük harfli tanım adını cümle düzenine çevirir ('TEMAS KURULDU' → 'Temas kuruldu'); karışık yazılmış ada dokunmaz."""
+    if not ad or ad != buyuk_harf_tr(ad):
+        return ad
+    kucuk = ad.translate(_TR_KUCUK).lower()
+    return buyuk_harf_tr(kucuk[0]) + kucuk[1:]
+
+
+def _ikonlar(uyari: dict) -> list:
+    """Firma adının yanındaki uyarı ikonları (KPI süzgeçleriyle aynı anlam). En fazla 3: 'hiç temas yok' ile 'sessiz' aynı satırda olamaz."""
+    ikonlar = []
+    if uyari["hic_temas_yok"]:
+        ikonlar.append({"simge": "∅", "ad": UYARI_AD["hic_temas_yok"], "ton": "turuncu"})
+    if uyari["adim_gecmis"]:
+        ikonlar.append({"simge": "⏰", "ad": UYARI_AD["adim_gecmis"], "ton": "kirmizi"})
+    kanal = [k for k in ("kanal_yok", "eposta_gecersiz") if uyari[k]]
+    if kanal:
+        ikonlar.append({"simge": "⚠\ufe0e", "ad": ", ".join(UYARI_AD[k] for k in kanal),
+                        "ton": "kirmizi" if uyari["eposta_gecersiz"] else "turuncu"})
+    if uyari["uzun_sessizlik"]:
+        ikonlar.append({"simge": "💤", "ad": UYARI_AD["uzun_sessizlik"], "ton": "gri"})
+    return ikonlar[:3]
 
 
 def _kisalt(metin: str) -> str:
@@ -95,9 +124,11 @@ def _satir(a, bugun) -> dict:
     return {
         "pk": a.pk, "unvan": a.unvan, "ilgili_kisi": a.ilgili_kisi, "sehir": a.sehir.ad if a.sehir_id else "", "ulke": a.ulke.ad if a.ulke_id else "",
         "cari_id": a.cari_id,
-        "tip": {"ad": a.tip.ad, "renk": a.tip.renk},
-        "potansiyel": ({"ad": a.potansiyel.ad, "renk": a.potansiyel.renk, "sira": a.potansiyel.sira} if a.potansiyel_id else None),
-        "asama": {"ad": a.asama.ad, "renk": a.asama.renk, "sira": a.asama.sira, "kapali": a.asama.rol == AdayAsamaTanim.Rol.KAPALI},
+        "tip": {"ad": a.tip.ad, "renk": a.tip.renk, "kod": a.tip.sistem_kodu, "etiket": normal_harf(a.tip.ad)},
+        "potansiyel": ({"ad": a.potansiyel.ad, "renk": a.potansiyel.renk, "sira": a.potansiyel.sira, "etiket": normal_harf(a.potansiyel.ad),
+                        "nokta": POTANSIYEL_NOKTA.get(a.potansiyel.sistem_kodu, "dusuk")} if a.potansiyel_id else None),
+        "asama": {"id": a.asama_id, "ad": a.asama.ad, "etiket": normal_harf(a.asama.ad), "renk": a.asama.renk, "sira": a.asama.sira,
+                  "kapali": a.asama.rol == AdayAsamaTanim.Rol.KAPALI},
         "wa": wa, "eposta": ep,
         "son_tel_tarih": a.son_tel_tarih,
         "akt_sayisi": a.akt_sayisi,
@@ -106,7 +137,10 @@ def _satir(a, bugun) -> dict:
         "son_akt_tur_etiket": AdayAktivite.Tur(a.son_akt_tur).label if a.son_akt_tur else "",
         "son_akt_aciklama": a.son_akt_aciklama or "",
         "son_akt_ozet": _kisalt(a.son_akt_aciklama or ""),
+        "son_akt_ikon": TUR_IKON.get(a.son_akt_tur, ""),
         "sonraki_adim": a.sonraki_adim, "sonraki_adim_tarihi": adim_t, "adim_durum": adim_durum,
+        "adim_gecikme": (bugun - adim_t).days if adim_durum == "gecmis" else 0,
+        "ikonlar": _ikonlar(uyari),
         "uyari_kodlari": kodlar,
         "uyarilar": [{"kod": k, "ad": UYARI_AD[k], "ton": UYARI_TON[k]} for k in kodlar],
         "iki_kanal": wa["kuruldu"] and ep["kuruldu"],
@@ -132,7 +166,7 @@ def _asama_dagilimi(satirlar) -> list:
         a = s["asama"]
         anahtar = (a["sira"], a["ad"])
         if anahtar not in sayac:
-            sayac[anahtar] = {"ad": a["ad"], "renk": a["renk"], "sayi": 0}
+            sayac[anahtar] = {"id": a["id"], "ad": a["ad"], "etiket": a["etiket"], "renk": a["renk"], "sayi": 0}
         sayac[anahtar]["sayi"] += 1
     return [sayac[k] for k in sorted(sayac)]
 
@@ -182,6 +216,13 @@ def filtrele(satirlar, kod: str) -> list:
     if kod == "iki_kanal":
         return [s for s in satirlar if s["iki_kanal"]]
     return [s for s in satirlar if kod in s["uyari_kodlari"]]
+
+
+def asama_filtrele(satirlar, asama_id) -> list:
+    """Yalnız verilen aşamadaki satırlar; ``asama_id`` None = süzme yok."""
+    if asama_id is None:
+        return list(satirlar)
+    return [s for s in satirlar if s["asama"]["id"] == asama_id]
 
 
 def sirala(satirlar, anahtar: str) -> list:

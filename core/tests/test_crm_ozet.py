@@ -483,3 +483,36 @@ class EkranTest(Temel):
             r = self.client.get(reverse("core:crm_ozet"), {"ulke": ""})
         self.assertEqual(len(r.context["satirlar"]), 30)
         self.assertEqual(len(az), len(cok))
+
+
+class AsamaFiltreTest(Temel):
+    def setUp(self):
+        self.client.force_login(self.su)
+        self.ilgili = AdayAsamaTanim.objects.get(sistem_kodu="ILGILI")
+
+    def test_asama_filtresi_yalniz_o_asamayi_getirir(self):
+        self.aday("AS-YENI-1")
+        self.aday("AS-YENI-2")
+        self.aday("AS-ILGILI", asama=self.ilgili)
+        url = reverse("core:crm_ozet")
+        r = self.client.get(url, {"ulke": "", "asama": self.ilgili.pk})
+        self.assertEqual([s["unvan"] for s in r.context["satirlar"]], ["AS-ILGILI"])
+        self.assertEqual(r.context["o"]["kpi"]["toplam"], 3)                                     # KPI ve rozet sayıları süzgeçten etkilenmez
+        self.assertContains(r, "Süzgeç: İlgileniyor")
+        cip = {c["id"]: c for c in r.context["asama_cipleri"]}
+        self.assertEqual((cip[self.ilgili.pk]["sayi"], cip[self.ilgili.pk]["secili"]), (1, True))
+        self.assertNotIn("asama=", cip[self.ilgili.pk]["url"])                                   # seçili rozete tekrar tıklamak süzgeci kaldırır
+        self.assertIn(f"asama={self.yeni.pk}", cip[self.yeni.pk]["url"])
+        self.assertIn(f"asama={self.ilgili.pk}", r.context["sirala_url"]["son"])                 # sıralama süzgeci korur
+        self.assertNotIn("asama=", r.context["kpi_url"]["toplam"])
+        r = self.client.get(url, {"ulke": "", "asama": "bozuk"})
+        self.assertEqual(len(r.context["satirlar"]), 3)
+
+    def test_gorunum_adlari_normal_harf_ve_ikonlar(self):
+        self.assertEqual(crm_ozet.normal_harf("TEMAS KURULDU"), "Temas kuruldu")
+        self.assertEqual(crm_ozet.normal_harf("İLGİLENİYOR"), "İlgileniyor")
+        self.assertEqual(crm_ozet.normal_harf("SIRA DIŞI"), "Sıra dışı")
+        self.assertEqual(crm_ozet.normal_harf("Karışık Ad"), "Karışık Ad")
+        s = self.satir(self.aday("AS-IKON", sonraki_adim_tarihi=BUGUN - datetime.timedelta(days=4), eposta="a@b.com", eposta_gecersiz=True))
+        self.assertEqual([i["simge"][0] for i in s["ikonlar"]], ["∅", "⏰", "⚠"])
+        self.assertEqual(s["adim_gecikme"], 4)
