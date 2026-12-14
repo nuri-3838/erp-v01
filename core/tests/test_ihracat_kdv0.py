@@ -13,7 +13,7 @@ from django.core.management.base import CommandError
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from core.models import Cari, CariKategori, KdvOrani, TeklifSiparis, Ulke
+from core.models import Cari, CariKategori, FaturaTipi, KdvOrani, TeklifSiparis, Ulke
 from core.services import teklif_siparis as ts_servis
 from core.services.teklif_siparis import (irsaliyeleri_faturaya_cevir, proformayi_siparise_cevir, siparisi_irsaliyeye_cevir, teklif_kabul_et, teklif_siparis_guncelle,
                                            teklif_siparis_olustur, teklif_siparis_onayla, teklifi_proformaya_cevir)
@@ -40,8 +40,10 @@ class IhracatTaban(MaliyetBTemel):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
-        Kur.objects.create(tarih=tr_bugun(), usd_alis=Dc("30"))
+        Kur.objects.create(tarih=tr_bugun(), usd_alis=Dc("30"), eur_alis=Dc("33"))        # irsaliyeli EUR fatura taslağı bugünle açılır; onayda kur şart
         cls.sifir = KdvOrani.objects.create(aciklama="%00 KDV", oran=Dc("0"))
+        cls.ihr_tip = FaturaTipi.objects.create(ad="SATIŞ FATURASI-İHRACAT", yon=FaturaTipi.Yon.SATIS)
+        cls.kayitli_tip = FaturaTipi.objects.create(ad="SATIŞ FATURASI-İHRAÇ KAYITLI", yon=FaturaTipi.Yon.SATIS)
         cls.tr = Ulke.objects.create(kod="TR", ad="TÜRKİYE")
         cls.bg = Ulke.objects.create(kod="BG", ad="BULGARİSTAN")
         _hesap("120.20.0001", "MÜŞTERİ YURTDIŞI")
@@ -161,6 +163,7 @@ class ZincirTest(IhracatTaban):
         fatura, _ = irsaliyeleri_faturaya_cevir([irsaliye])
         self.assertEqual({s.kdv.oran for s in fatura.satirlar.filter(silindi=False).select_related("kdv")}, {Dc("0")})
         self.assertEqual(fatura.kdv_istisna_kodu, "301")
+        self.assertEqual(fatura.tip_id, self.ihr_tip.pk)                       # tip "SATIŞ FATURASI-İHRACAT" ön-seçili (İHRAÇ KAYITLI değil)
 
     def test_yurt_ici_zincir_degismez(self):
         self.alis_yap(D(2026, 3, 5), "50", "10")
@@ -171,6 +174,7 @@ class ZincirTest(IhracatTaban):
         irsaliye.refresh_from_db()
         fatura, _ = irsaliyeleri_faturaya_cevir([irsaliye])
         self.assertEqual((irsaliye.ihracat_kdv0, self.oranlar(irsaliye), fatura.kdv_istisna_kodu), (False, {Dc("20")}, ""))
+        self.assertIsNone(fatura.tip_id)                                       # yurt içi: tip eskisi gibi boş (kullanıcı seçer)
         self.assertEqual({s.kdv.oran for s in fatura.satirlar.filter(silindi=False).select_related("kdv")}, {Dc("20")})
 
     def test_aday_proforma_cariye_donunce_siparis_sifir(self):
@@ -321,3 +325,63 @@ class KomutTest(IhracatTaban):
         ts = teklif_siparis_olustur(**self.govde(aday=aday, ihracat_kdv0=False))
         with self.assertRaisesMessage(CommandError, "cariye bağlı değil"):
             self.calistir("--belge", ts.belge_no, "--uygula")
+
+
+class FaturaTipiTest(IhracatTaban):
+    def ihracat_irsaliye(self):
+        self.alis_yap(D(2026, 3, 5), "50", "10")
+        siparis = teklif_siparis_olustur(**self.govde(belge_tur="SIPARIS"))
+        teklif_siparis_onayla(siparis)
+        irsaliye = siparisi_irsaliyeye_cevir(siparis, tarih=D(2026, 3, 10), depo_id=self.da.pk)
+        teklif_siparis_onayla(irsaliye)
+        irsaliye.refresh_from_db()
+        return siparis, irsaliye
+
+    def test_ihracat_fatura_tipi_secimi(self):
+        from core.services.fatura import ihracat_fatura_tipi
+        self.assertEqual(ihracat_fatura_tipi().pk, self.ihr_tip.pk)
+        FaturaTipi.objects.filter(pk=self.ihr_tip.pk).delete()
+        self.assertIsNone(ihracat_fatura_tipi())                               # "İHRAÇ KAYITLI" ihracat tipi olarak seçilmez
+
+    def test_tip_yoksa_taslak_tipsiz_acilir(self):
+        FaturaTipi.objects.filter(pk=self.ihr_tip.pk).delete()
+        _, irsaliye = self.ihracat_irsaliye()
+        fatura, _ = irsaliyeleri_faturaya_cevir([irsaliye])
+        self.assertIsNone(fatura.tip_id)
+
+    def test_uyari_yurt_ici_tip_secilirse(self):
+        from core.services.fatura import ihracat_tip_uyarisi
+        _, irsaliye = self.ihracat_irsaliye()
+        fatura, _ = irsaliyeleri_faturaya_cevir([irsaliye])
+        self.assertEqual(ihracat_tip_uyarisi(fatura), "")                      # İhracat tipi: uyarı yok
+        fatura.tip = self.satis
+        self.assertIn("SATIŞ FATURASI-İHRACAT", ihracat_tip_uyarisi(fatura))   # yurt içi tip: uyarı (engelleme yok)
+        fatura.tip = self.kayitli_tip
+        self.assertEqual(ihracat_tip_uyarisi(fatura), "")
+        fatura.kdv_istisna_kodu = ""
+        fatura.tip = self.satis
+        self.assertEqual(ihracat_tip_uyarisi(fatura), "")                      # ihracat belgesinden gelmiyorsa uyarı yok
+
+    def test_onayda_uyari_gosterilir_engellenmez(self):
+        from django.contrib.messages import get_messages
+        _, irsaliye = self.ihracat_irsaliye()
+        fatura, _ = irsaliyeleri_faturaya_cevir([irsaliye])
+        fatura.tip = self.satis
+        fatura.save()
+        self.client.force_login(User.objects.create_superuser("ihrady6", password="x"))
+        r = self.client.post(reverse("core:fatura_onayla", args=[fatura.pk]), follow=True)
+        fatura.refresh_from_db()
+        self.assertEqual(fatura.durum, "ONAYLI", [str(m) for m in get_messages(r.wsgi_request)])                               # engellenmedi
+        self.assertTrue(any("ihracat" in str(m) and m.level_tag == "warning" for m in get_messages(r.wsgi_request)))
+
+    def test_siparisten_faturaya_cevir_formunda_tip_on_secili(self):
+        self.client.force_login(User.objects.create_superuser("ihrady7", password="x"))
+        siparis = teklif_siparis_olustur(**self.govde(belge_tur="SIPARIS"))
+        teklif_siparis_onayla(siparis)
+        r = self.client.get(reverse("core:siparis_faturaya_cevir", args=[siparis.pk]))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context["fform"].initial["tip"], self.ihr_tip.pk)
+        yi = teklif_siparis_olustur(**self.govde(belge_tur="SIPARIS", cari=self.yi, para_birimi="TRY"))
+        teklif_siparis_onayla(yi)
+        r2 = self.client.get(reverse("core:siparis_faturaya_cevir", args=[yi.pk]))
+        self.assertNotIn("tip", r2.context["fform"].initial)

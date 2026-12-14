@@ -994,9 +994,10 @@ def irsaliyeleri_faturaya_cevir(irsaliyeler, kullanici=None):
             kaynaklar.append(k)
     yon = irsaliyeler[0].yon
     son_irsaliye = max(i.tarih for i in irsaliyeler)
+    ihracat_tipi = fatura_servis.ihracat_fatura_tipi() if (yon == TeklifSiparis.Yon.SATIS and all(i.ihracat_kdv0 for i in irsaliyeler)) else None   # ihracat irsaliyesi: tip "SATIŞ FATURASI-İHRACAT" ön-seçili (değiştirilebilir)
     fatura = fatura_servis.fatura_taslak_olustur(
         cari_id=irsaliyeler[0].cari_id, tarih=(son_irsaliye if yon == TeklifSiparis.Yon.ALIS else max(son_irsaliye, tr_bugun())), satirlar=satirlar,   # satış faturası genelde irsaliyeden sonra kesilir: taslak bugünle açılır (formdan değişir)
-        tip_id=None, yon=yon, para_birimi=irsaliyeler[0].para_birimi,
+        tip_id=(ihracat_tipi.pk if ihracat_tipi else None), yon=yon, para_birimi=irsaliyeler[0].para_birimi,
         depo_id=irsaliyeler[0].depo_id, kullanici=kullanici)
     if all(i.ihracat_kdv0 for i in irsaliyeler):                   # tüm irsaliyeler ihracat → faturada istisna kodu (bilgi; fiş/mizan mantığı değişmez)
         fatura.kdv_istisna_kodu = irsaliyeler[0].kdv_istisna_kodu or IHRACAT_ISTISNA_KODU

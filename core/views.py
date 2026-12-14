@@ -4151,14 +4151,17 @@ def siparis_faturaya_cevir(request, pk):
                     sevk_notu = uretim_servis.siparis_sevk_edildi(siparis, kullanici=request.user)       # üretim siparişi varsa kapanış / uyarı
                     if sevk_notu:
                         messages.warning(request, sevk_notu)
+                    if siparis.ihracat_kdv0 and not fatura_servis.ihracat_tipi_mi(fatura.tip):             # ihracat siparişi + yurt içi fatura tipi: uyar (engelleme yok)
+                        messages.warning(request, f"⚠ Bu sipariş ihracat (KDV %0, istisna kodu {siparis.kdv_istisna_kodu}) ama fatura tipi “{fatura.tip.ad}” (yurt içi). İhracat için “SATIŞ FATURASI-İHRACAT” tipini seçin.")
                     return redirect("core:fatura_detay", pk=fatura.pk)
                 except (fatura_servis.FaturaHatasi, fatura_ek_servis.FaturaEkHatasi) as e:
                     _fatura_hatasi_ekle(fform, e)
         dosya_uyari = bool(request.FILES.getlist("dosyalar"))
     else:
+        ihr_tip = fatura_servis.ihracat_fatura_tipi() if siparis.ihracat_kdv0 else None            # ihracat siparişi: tip "SATIŞ FATURASI-İHRACAT" ön-seçili (kullanıcı değiştirebilir)
         fform = FaturaForm(yon=yon, initial={
             "cari": siparis.cari_id, "tarih": tr_bugun(),
-            "para_birimi": siparis.para_birimi})
+            "para_birimi": siparis.para_birimi, **({"tip": ihr_tip.pk} if ihr_tip else {})})
         # NET (iskontolu) birim fiyat, tam hassasiyet: fatura satırında iskonto alanı yok — liste fiyatı taşınırsa iskonto kaybolur, sipariş tutarı
         # ile fatura tutarı tutmaz (irsaliyeyi_faturaya_cevir ile aynı kural). Varyant: sipariş kalem varyantı faturaya taşınır (boş = standart).
         # İrsaliye ile sevk edilmiş miktarlar düşülür: bu akış yalnız sevk EDİLMEMİŞ kalan miktarı faturalar (irsaliyeler ayrıca irsaliyeden faturalanır). İrsaliye yoksa kalan = sipariş.
@@ -9943,6 +9946,9 @@ def fatura_duzenle(request, pk):
                     messages.success(request, mesaj)
                     for u in fatura_servis.asiri_cevrim_uyarilari(fatura):          # SAI-2026-0015: aşırı birim çevrimi (1.000+ kat) açık uyarı
                         messages.warning(request, "⚠ Birim çevrimi: " + u)
+                    ihr_uyari = fatura_servis.ihracat_tip_uyarisi(fatura)           # ihracat belgesinden gelen faturada yurt içi tip: uyar (engelleme yok)
+                    if ihr_uyari:
+                        messages.warning(request, "⚠ " + ihr_uyari)
                     return redirect("core:fatura_detay", pk=fatura.pk)
                 except (fatura_servis.FaturaHatasi, fatura_ek_servis.FaturaEkHatasi) as e:
                     _fatura_hatasi_ekle(fform, e)
@@ -10513,6 +10519,9 @@ def fatura_onayla(request, pk):
                 request, f"Fatura onaylandı; fiş {fatura.fis.yil}/{fatura.fis.fis_no} oluştu.")
             for u in fatura_servis.asiri_cevrim_uyarilari(fatura):
                 messages.warning(request, "⚠ Birim çevrimi: " + u)
+            ihr_uyari = fatura_servis.ihracat_tip_uyarisi(fatura)
+            if ihr_uyari:
+                messages.warning(request, "⚠ " + ihr_uyari)
         except fatura_servis.FaturaHatasi as e:
             messages.error(request, str(e))
     return redirect("core:fatura_detay", pk=fatura.pk)

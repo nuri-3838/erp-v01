@@ -384,6 +384,23 @@ def ihracat_tipi_mi(tip) -> bool:
     return bool(tip) and tip.yon == FaturaTipi.Yon.SATIS and "IHRA" in ad
 
 
+def ihracat_fatura_tipi():
+    """"SATIŞ FATURASI-İHRACAT" tipi (ad "İHRACAT" içeren satış tipi; "İHRAÇ KAYITLI" DEĞİL). İhracat belgesinden (sipariş/irsaliye) gelen faturada ön-seçili tip; yoksa None."""
+    for t in FaturaTipi.objects.filter(silindi=False, yon=FaturaTipi.Yon.SATIS).order_by("pk"):
+        if "IHRACAT" in buyuk_harf_tr(t.ad or "").replace("İ", "I"):
+            return t
+    return None
+
+
+def ihracat_tip_uyarisi(fatura) -> str:
+    """İhracat (KDV %0, istisna kodu) belgesinden gelen faturada yurt içi bir satış tipi (ör. "SATIŞ FATURASI") seçilmişse uyarı metni, değilse "". ENGELLEMEZ — yalnız bilgi."""
+    tip = fatura.tip if fatura.tip_id else None
+    if fatura.kdv_istisna_kodu and tip is not None and tip.yon == FaturaTipi.Yon.SATIS and not ihracat_tipi_mi(tip):
+        return (f"Bu fatura ihracat (KDV %0, istisna kodu {fatura.kdv_istisna_kodu}) belgesinden geliyor ama fatura tipi “{tip.ad}” (yurt içi). "
+                "İhracat için “SATIŞ FATURASI-İHRACAT” tipini seçin.")
+    return ""
+
+
 def _stok_kdv_coz(g, i, stok, *, ihracat=False):
     """Stok satırı KDV'si: ihracat tiplerinde %0 zorla; diğerlerinde formdan seçilen (``kdv_id``), boşsa stok kartından."""
     if ihracat:
