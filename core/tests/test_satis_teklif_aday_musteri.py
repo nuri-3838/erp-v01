@@ -230,7 +230,7 @@ class SatisTeklifAdayMusteriTest(TestCase):
         self.client.force_login(self.yon)
         r = self.client.get(reverse("core:satis_teklif_ekle"))
         meta = r.context["aday_meta"]
-        self.assertEqual(meta[str(self.aday.pk)], {"pb": "USD", "iskonto": 15.0})
+        self.assertEqual(meta[str(self.aday.pk)], {"pb": "USD", "iskonto": 15.0, "ihracat": False})
         self.assertNotIn(str(self.donusmus_aday.pk), meta)
 
     def test_aday_dropdown_donusmus_adayi_icermez(self):

@@ -41,6 +41,12 @@
         </div>
         <div class="bb-satir">
           <div class="bb-alan">
+            <label class="ihr-etiket" for="{{ bform.ihracat_kdv0.id_for_label }}">{{ bform.ihracat_kdv0 }} İhracat (KDV %0 — istisna kodu 301)</label>
+            <div class="ihr-not">Yurt dışı karşı tarafta otomatik işaretlenir; istenirse kaldırılabilir. Açıkken tüm kalemlerin KDV'si %0 olur.</div>
+          </div>
+        </div>
+        <div class="bb-satir">
+          <div class="bb-alan">
             <label for="{{ bform.para_birimi.id_for_label }}">{{ bform.para_birimi.label }}</label>
             {{ bform.para_birimi }}
             {% for e in bform.para_birimi.errors %}<div class="hata">{{ e }}</div>{% endfor %}
@@ -186,6 +192,9 @@
   .fk-ad { font-weight:700; color:var(--lacivert); font-size:.94rem; }
   .fk-model { display:inline-block; background:var(--turuncu); color:#fff; font-size:.72rem; font-weight:800;
     padding:.1rem .5rem; border-radius:6px; margin-right:.4rem; }
+  .ihr-etiket { display:flex; align-items:center; gap:.5rem; font-weight:600; cursor:pointer; }
+  .ihr-etiket input { width:auto; margin:0; }
+  .ihr-not { margin-top:.25rem; font-size:.78rem; color:var(--metin-soluk); }
   .fk-kdv { display:inline-block; margin-top:.15rem; font-size:.72rem; color:var(--metin-soluk); }
   .fk-alan { display:flex; flex-direction:column; gap:.2rem; flex:0 0 auto; }
   .fk-alan label { font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--metin-soluk); }
@@ -298,8 +307,19 @@
   ktRadyolar.forEach(function(r){ r.addEventListener('change', karsiTarafGuncelle); });
   karsiTarafGuncelle();
 
+  var ihrKutu = document.getElementById('id_ihracat_kdv0');
+  function ihracatUygula(){
+    document.querySelectorAll('.fk-kdv').forEach(function(e){
+      if(e.dataset.orijinal === undefined) e.dataset.orijinal = e.textContent;
+      e.textContent = (ihrKutu && ihrKutu.checked) ? 'KDV %0 (ihracat)' : e.dataset.orijinal;
+    });
+  }
+  if(ihrKutu) ihrKutu.addEventListener('change', ihracatUygula);
+  ihracatUygula();
+
   function karsiTarafMetaUygula(meta){
     if(!meta) return;
+    if(ihrKutu && meta.ihracat !== undefined){ ihrKutu.checked = !!meta.ihracat; ihracatUygula(); }   // varsayılan karşı tarafa göre; sonra elle değişebilir
     document.querySelectorAll('.fk-satir').forEach(function(card){
       var iskInp = el(card, '-iskonto_yuzdesi');
       if(iskInp) iskInp.value = fmt(meta.iskonto, 2);

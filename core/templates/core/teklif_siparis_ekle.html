@@ -5,6 +5,7 @@
 
 {% block content %}
 {{ stok_meta|json_script:"stok-meta" }}
+{% if cari_ihracat_meta %}{{ cari_ihracat_meta|json_script:"cari-ihracat-meta" }}{% endif %}
 <style>
   .birim-etiket { display:block; font-size:.74rem; color:var(--metin-soluk); margin-top:.15rem; }
   .cevrim-etiket.asiri { color:var(--hata); font-weight:700; }
@@ -137,7 +138,8 @@
       var isk=parseTR(el(r,'-iskonto_yuzdesi')?el(r,'-iskonto_yuzdesi').value:'');
       var netF=f*(1-isk/100);
       var ne=r.querySelector('.net-etiket'); if(ne) ne.textContent = (isk>0 && f>0) ? ('Net: '+netF.toLocaleString('tr-TR',{minimumFractionDigits:4,maximumFractionDigits:4})) : '';
-      var meta=stokMeta(r); var oran=meta?meta.kdv:0; var tevOran=meta?meta.tevkifat:0;
+      var ihrKutu=document.getElementById('id_ihracat_kdv0'); var ihracat=!!(ihrKutu && ihrKutu.checked);   // İhracat (KDV %0): oran ve tevkifat sıfır
+      var meta=stokMeta(r); var oran=(meta&&!ihracat)?meta.kdv:0; var tevOran=(meta&&!ihracat)?meta.tevkifat:0;
       var tutar=Math.round(m*netF*100)/100;
       var skdv=Math.round(tutar*oran)/100;
       var stev=Math.round(skdv*tevOran*100)/100;
@@ -294,6 +296,15 @@
   if(tarihInp) tarihInp.addEventListener('change', kurCek);
   var cariSec=document.getElementById('id_cari');
   if(cariSec) cariSec.addEventListener('change', kurCek);
+  var ihrKutu=document.getElementById('id_ihracat_kdv0');
+  var IHR_META=document.getElementById('cari-ihracat-meta') ? JSON.parse(document.getElementById('cari-ihracat-meta').textContent) : {};
+  if(ihrKutu){
+    ihrKutu.addEventListener('change', hesapla);
+    if(cariSec) cariSec.addEventListener('change', function(){      // varsayılan karşı tarafa göre (yurt dışı → açık); sonra elle değişebilir
+      if(IHR_META[cariSec.value] !== undefined){ ihrKutu.checked = !!IHR_META[cariSec.value]; hesapla(); }
+    });
+    hesapla();
+  }
   var kurInp=document.getElementById('id_kur');
   if(kurInp) kurInp.addEventListener('input', function(){ kurElleDegisti=true; });
   kurCek();

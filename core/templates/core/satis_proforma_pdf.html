@@ -152,7 +152,7 @@
     <thead><tr>
       <th>{{ E.urun }}</th><th class="sag">{{ E.miktar }}</th><th class="sag">{{ E.fiyat }}</th>
       <th class="sag">{{ E.tutar }}</th><th class="sag">{{ E.agirlik }}</th><th class="sag">{{ E.cbm }}</th>
-      {% if yurt_ici %}<th class="sag">{{ E.kdv }}</th>{% endif %}
+      {% if kdv_goster %}<th class="sag">{{ E.kdv }}</th>{% endif %}
     </tr></thead>
     <tbody>
       {% for k in kalemler %}
@@ -163,7 +163,7 @@
           <td class="sag mono">{{ k.tutar|tr_kur:2 }}</td>
           <td class="sag mono">{% if k.agirlik_toplam is not None %}{{ k.agirlik_toplam|tr_kur:2 }}{% else %}—{% endif %}</td>
           <td class="sag mono">{% if k.cbm_toplam is not None %}{{ k.cbm_toplam|tr_kur:3 }}{% else %}—{% endif %}</td>
-          {% if yurt_ici %}<td class="sag mono">{% if k.kdv %}%{{ k.kdv.oran|tr_kur:0 }}{% else %}—{% endif %}</td>{% endif %}
+          {% if kdv_goster %}<td class="sag mono">{% if k.kdv %}%{{ k.kdv.oran|tr_kur:0 }}{% else %}—{% endif %}</td>{% endif %}
         </tr>
       {% empty %}
         <tr><td colspan="7" style="text-align:center;padding:10px 0;color:#8b97ab">—</td></tr>
@@ -178,7 +178,7 @@
         <td class="sag mono">{{ ts.ara_toplam|tr_kur:2 }}</td>
         <td class="sag mono">{% if toplam_agirlik %}{{ toplam_agirlik|tr_kur:2 }}{% else %}—{% endif %}</td>
         <td class="sag mono">{% if toplam_cbm %}{{ toplam_cbm|tr_kur:3 }}{% else %}—{% endif %}</td>
-        {% if yurt_ici %}<td></td>{% endif %}
+        {% if kdv_goster %}<td></td>{% endif %}
       </tr>
       {% if ts.navlun_tutari is not None %}
       <tr class="navlun-satiri">
@@ -188,7 +188,7 @@
         <td class="sag mono">{{ ts.navlun_tutari|tr_kur:2 }}</td>
         <td></td>
         <td></td>
-        {% if yurt_ici %}<td></td>{% endif %}
+        {% if kdv_goster %}<td></td>{% endif %}
       </tr>
       <tr class="navlun-toplam-satiri">
         <td>{{ E.navlun_dahil_toplam }}</td>
@@ -197,7 +197,7 @@
         <td class="sag mono">{{ toplam_navlun_dahil|tr_kur:2 }}</td>
         <td></td>
         <td></td>
-        {% if yurt_ici %}<td></td>{% endif %}
+        {% if kdv_goster %}<td></td>{% endif %}
       </tr>
       {% endif %}
     </tfoot>
@@ -213,7 +213,7 @@
     </div>
     <div class="toplam-kutu">
       <div class="toplam-satir"><span class="et">{{ E.ara_toplam }}</span><span class="mono">{{ ts.ara_toplam|tr_kur:2 }} {{ ts.para_birimi }}</span></div>
-      {% if yurt_ici %}<div class="toplam-satir"><span class="et">{{ E.kdv_toplam }}</span><span class="mono">{{ kdv_toplam|tr_kur:2 }} {{ ts.para_birimi }}</span></div>{% endif %}
+      {% if kdv_goster %}<div class="toplam-satir"><span class="et">{{ E.kdv_toplam }}</span><span class="mono">{{ kdv_toplam|tr_kur:2 }} {{ ts.para_birimi }}</span></div>{% endif %}
       {% if ts.navlun_tutari is not None %}<div class="toplam-satir"><span class="et">{{ E.navlun }}</span><span class="mono">{{ ts.navlun_tutari|tr_kur:2 }} {{ ts.para_birimi }}</span></div>{% endif %}
       <div class="toplam-satir genel"><span class="et">{{ E.genel_toplam }}</span><span class="mono">{{ genel_toplam|tr_kur:2 }} {{ ts.para_birimi }}</span></div>
     </div>

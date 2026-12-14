@@ -197,6 +197,9 @@
         <span class="dg mono">{{ ts.gecerlilik_teslim_tarihi|date:"d.m.Y" }}</span></div>
       {% endif %}
       <div class="satir"><span class="et">Para Birimi</span><span class="dg">{{ ts.para_birimi }}</span></div>
+      {% if ts.ihracat_kdv0 %}
+      <div class="satir"><span class="et">KDV</span><span class="dg">İhracat — KDV %0{% if ts.kdv_istisna_kodu %} (istisna kodu {{ ts.kdv_istisna_kodu }}){% endif %}</span></div>
+      {% endif %}
       {% if ts.belge_tur == "IRSALIYE" %}
       <div class="satir"><span class="et">Depo</span>
         <span class="dg">{% if ts.depo %}<span class="mono">{{ ts.depo.kod }}</span> {{ ts.depo.ad }}{% else %}—{% endif %}</span></div>

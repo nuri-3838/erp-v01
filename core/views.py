@@ -3475,22 +3475,30 @@ def _secenek_kwargs(cd):
         "yukleme_tipi_id": cd["yukleme_tipi"].pk if cd.get("yukleme_tipi") else None,
         "teslim_suresi_id": cd["teslim_suresi"].pk if cd.get("teslim_suresi") else None,
         "navlun_tutari": cd.get("navlun_tutari"),
+        "ihracat_kdv0": cd.get("ihracat_kdv0"),                       # İhracat (KDV %0) anahtarı; formda yoksa None → servis varsayılanı
     }
 
 
 def _cari_meta():
-    """Cari başına para birimi + varsayılan iskonto — cari seçilince JS otomatik uygular
-    (elle değiştirilebilir), bkz. satis_teklif_ekle.html."""
-    return {str(c.pk): {"pb": c.para_birimi, "iskonto": float(c.iskonto_yuzdesi)}
-            for c in Cari.objects.filter(silindi=False)}
+    """Cari başına para birimi + varsayılan iskonto + ihracat (yurt dışı → KDV %0) varsayılanı — cari seçilince JS otomatik
+    uygular (elle değiştirilebilir), bkz. satis_teklif_ekle.html."""
+    return {str(c.pk): {"pb": c.para_birimi, "iskonto": float(c.iskonto_yuzdesi),
+                        "ihracat": teklif_siparis_servis.ihracat_varsayilani(cari=c)}
+            for c in Cari.objects.filter(silindi=False).select_related("kategori__ust", "ulke")}
+
+
+def _cari_ihracat_meta():
+    """{cari pk: yurt dışı mı} — satış sipariş/irsaliye formunda İhracat (KDV %0) anahtarının varsayılanı (JS)."""
+    return {k: v["ihracat"] for k, v in _cari_meta().items()}
 
 
 def _aday_meta():
     """Aday müşteri başına para birimi + varsayılan iskonto — _cari_meta ile aynı desen,
     aday seçilince JS otomatik uygular. Cariye zaten dönüşmüş adaylar dahil değil (bkz.
     SatisBelgeBaslikForm.aday_musteri queryset'i)."""
-    return {str(a.pk): {"pb": a.para_birimi, "iskonto": float(a.iskonto_yuzdesi)}
-            for a in AdayMusteri.objects.filter(silindi=False, cari__isnull=True)}
+    return {str(a.pk): {"pb": a.para_birimi, "iskonto": float(a.iskonto_yuzdesi),
+                        "ihracat": teklif_siparis_servis.ihracat_varsayilani(aday=a)}
+            for a in AdayMusteri.objects.filter(silindi=False, cari__isnull=True).select_related("ulke")}
 
 
 def _banka_meta():
@@ -3552,7 +3560,8 @@ def _ts_ekle(request, belge_tur, yon, baslik, emoji):
                     depo_id=(bform.cleaned_data["depo"].pk
                              if bform.cleaned_data.get("depo") else None),
                     irsaliye_no=bform.cleaned_data.get("irsaliye_no", ""),
-                    satirlar=satirlar, kullanici=request.user, **_sevk_form_degerleri(bform.cleaned_data))
+                    satirlar=satirlar, kullanici=request.user, ihracat_kdv0=bform.cleaned_data.get("ihracat_kdv0"),
+                    **_sevk_form_degerleri(bform.cleaned_data))
                 messages.success(request, f"{ts.get_belge_tur_display()} kaydedildi.")
                 return redirect("core:teklif_siparis_detay", pk=ts.pk)
             except teklif_siparis_servis.TeklifSiparisHatasi as e:
@@ -3563,6 +3572,7 @@ def _ts_ekle(request, belge_tur, yon, baslik, emoji):
     return render(request, "core/teklif_siparis_ekle.html",
                   {"bform": bform, "formset": formset, "baslik": baslik, "emoji": emoji, "iskonto_sutunu": _iskonto_sutunu(belge_tur, yon), "kalem_sutun": 5 if _iskonto_sutunu(belge_tur, yon) else 4,
                    "satis_irsaliyesi": satis_irs, "sevk_meta": _sevk_meta() if satis_irs else {},
+                   "cari_ihracat_meta": _cari_ihracat_meta() if yon == TeklifSiparis.Yon.SATIS else {},
                    "varyant_meta": varyant_servis.varyant_meta(), "stok_meta": _stok_meta(yon), "iptal_url": reverse("core:" + ekran)})
 
 
@@ -3692,7 +3702,7 @@ def satis_teklif_duzenle(request, pk):
             "para_birimi": ts.para_birimi,
             "yukleme_sekli": ts.yukleme_sekli_id, "odeme_kosulu": ts.odeme_kosulu_id,
             "yukleme_tipi": ts.yukleme_tipi_id, "teslim_suresi": ts.teslim_suresi_id,
-            "navlun_tutari": ts.navlun_tutari})
+            "navlun_tutari": ts.navlun_tutari, "ihracat_kdv0": ts.ihracat_kdv0})
         mevcut = {k.stok_id: k for k in ts.kalemler.filter(silindi=False)}
         formset = SatisTeklifKalemFormSet(initial=[
             {"stok": s.pk, "dahil": s.pk in mevcut, "varyant": (varyant_servis.secim_degeri(mevcut[s.pk].varyant_id) if s.pk in mevcut else ""),
@@ -3811,7 +3821,8 @@ def satis_proforma_duzenle(request, pk):
             "para_birimi": ts.para_birimi,
             "yukleme_sekli": ts.yukleme_sekli_id, "odeme_kosulu": ts.odeme_kosulu_id,
             "yukleme_tipi": ts.yukleme_tipi_id, "teslim_suresi": ts.teslim_suresi_id,
-            "navlun_tutari": ts.navlun_tutari, "banka_hesabi": ts.banka_hesabi_id})
+            "navlun_tutari": ts.navlun_tutari, "banka_hesabi": ts.banka_hesabi_id,
+            "ihracat_kdv0": ts.ihracat_kdv0})
         mevcut = {k.stok_id: k for k in ts.kalemler.filter(silindi=False)}
         formset = SatisProformaKalemFormSet(initial=[
             {"stok": s.pk, "dahil": s.pk in mevcut, "varyant": (varyant_servis.secim_degeri(mevcut[s.pk].varyant_id) if s.pk in mevcut else ""),
@@ -4130,6 +4141,9 @@ def siparis_faturaya_cevir(request, pk):
                         siparis.fatura = fatura
                         siparis.updated_by = request.user
                         siparis.save(update_fields=["fatura", "updated_by", "updated_at"])
+                        if siparis.ihracat_kdv0 and not fatura.satirlar.filter(silindi=False).exclude(kdv__oran=0).exists():   # ihracat siparişi + tüm satırlar %0 → istisna kodu faturaya (bilgi)
+                            fatura.kdv_istisna_kodu = siparis.kdv_istisna_kodu
+                            fatura.save(update_fields=["kdv_istisna_kodu"])
                         dosya_sayisi = _fatura_dosyalari_yaz(request, fatura, dosyalar)
                     messages.success(
                         request, f"Fatura oluşturuldu (sipariş {siparis.pk} kaynaklı); "
@@ -4149,8 +4163,9 @@ def siparis_faturaya_cevir(request, pk):
         # ile fatura tutarı tutmaz (irsaliyeyi_faturaya_cevir ile aynı kural). Varyant: sipariş kalem varyantı faturaya taşınır (boş = standart).
         # İrsaliye ile sevk edilmiş miktarlar düşülür: bu akış yalnız sevk EDİLMEMİŞ kalan miktarı faturalar (irsaliyeler ayrıca irsaliyeden faturalanır). İrsaliye yoksa kalan = sipariş.
         kalanlar = teslim_durum["kalan_by_kalem"] if (bekleyen_irsaliyeler or teslim_durum["teslim_var"]) else None
+        sifir_kdv = teklif_siparis_servis.sifir_kdv() if siparis.ihracat_kdv0 else None            # ihracat siparişi: satır KDV'si %0 ön-doldurulur (fatura tipi İhracat seçilince zaten %0'a zorlanır)
         ilk = [{"stok": k.stok_id, "miktar": (kalanlar.get(k.pk, k.miktar) if kalanlar is not None else k.miktar), "birim_fiyat": k.net_birim_fiyat_tam,
-                "varyant": varyant_servis.secim_degeri(k.varyant_id)}
+                "varyant": varyant_servis.secim_degeri(k.varyant_id), **({"kdv": sifir_kdv.pk} if sifir_kdv else {})}
                for k in siparis.kalemler.filter(silindi=False).select_related("stok") if kalanlar is None or kalanlar.get(k.pk, 0) > 0]
         if not ilk:
             messages.info(request, "Siparişin tüm kalemleri irsaliyeyle sevk edilmiş; kalan miktar yok. Sevk edilen irsaliyeleri irsaliye listesinden faturalayın.")
@@ -4262,7 +4277,8 @@ def teklif_siparis_duzenle(request, pk):
                     depo_id=(bform.cleaned_data["depo"].pk
                              if bform.cleaned_data.get("depo") else None),
                     irsaliye_no=bform.cleaned_data.get("irsaliye_no", ""),
-                    satirlar=satirlar, kullanici=request.user, **_sevk_form_degerleri(bform.cleaned_data))
+                    satirlar=satirlar, kullanici=request.user, ihracat_kdv0=bform.cleaned_data.get("ihracat_kdv0"),
+                    **_sevk_form_degerleri(bform.cleaned_data))
                 messages.success(request, f"{ts.get_belge_tur_display()} güncellendi.")
                 return redirect("core:teklif_siparis_detay", pk=ts.pk)
             except teklif_siparis_servis.TeklifSiparisHatasi as e:
@@ -4273,7 +4289,8 @@ def teklif_siparis_duzenle(request, pk):
             "gecerlilik_teslim_tarihi": ts.gecerlilik_teslim_tarihi,
             "para_birimi": ts.para_birimi, "kur": ts.kur, "aciklama": ts.aciklama,
             "depo": ts.depo_id, "irsaliye_no": ts.irsaliye_no,
-            "sevk_adresi": ts.sevk_adresi_id, "plaka": ts.plaka, "sofor_adi": ts.sofor_adi, "sofor_tckn": ts.sofor_tckn})
+            "sevk_adresi": ts.sevk_adresi_id, "plaka": ts.plaka, "sofor_adi": ts.sofor_adi, "sofor_tckn": ts.sofor_tckn,
+            "ihracat_kdv0": ts.ihracat_kdv0})
         ilk = [{"stok": k.stok_id, "miktar": k.miktar, "birim_fiyat": k.birim_fiyat, "iskonto_yuzdesi": k.iskonto_yuzdesi,
                "uretim_miktar": k.uretim_miktar, "varyant": varyant_servis.secim_degeri(k.varyant_id)}
                for k in ts.kalemler.filter(silindi=False).select_related("stok")]
@@ -4281,6 +4298,7 @@ def teklif_siparis_duzenle(request, pk):
     return render(request, "core/teklif_siparis_ekle.html",
                   {"bform": bform, "formset": formset,
                    "satis_irsaliyesi": satis_irs, "sevk_meta": _sevk_meta() if satis_irs else {},
+                   "cari_ihracat_meta": _cari_ihracat_meta() if ts.yon == TeklifSiparis.Yon.SATIS else {},
                    "baslik": f"{ts.get_belge_tur_display()} Düzenle", "emoji": emoji, "iskonto_sutunu": _iskonto_sutunu(ts.belge_tur, ts.yon),
                    "kalem_sutun": 5 if _iskonto_sutunu(ts.belge_tur, ts.yon) else 4,
                    "varyant_meta": varyant_servis.varyant_meta(), "stok_meta": _stok_meta(ts.yon),
@@ -4532,7 +4550,9 @@ def satis_teklif_pdf_baglam(ts, kalemler, dil, kullanici):
     ulke_ad = ts.taraf.ulke.ad_dil(dil) if ts.taraf.ulke_id else ""
     sehir_ad = ts.taraf.sehir.ad_dil(dil) if ts.taraf.sehir_id else ""
     notlar = [E["not_birim_fiyat"]]
-    if yurt_ici:
+    if ts.ihracat_kdv0:
+        notlar.append(E["not_ihracat_kdv"])
+    elif yurt_ici:
         notlar.append(E["not_kdv"])
     if navlun_var:
         notlar.append(E["not_navlun"])
@@ -4584,6 +4604,7 @@ _PDF_ETIKET_PROFORMA = {
         "hesap_sahibi": "Hesap Sahibi", "swift_kod": "Swift Kodu",
         "hazirlayan": "Hazırlayan", "notlar": "Notlar",
         "not_gecerlilik_tarihli": "Bu proforma {tarih} tarihine kadar geçerlidir.",
+        "not_ihracat_kdv": "KDV Kanunu 11/1-a uyarınca ihracat istisnası",
         "sayfa": "Sayfa", "altbilgi": "SEMTA Alüminyum Merdiven İmalatı · Proforma Fatura",
     },
     "en": {
@@ -4603,6 +4624,7 @@ _PDF_ETIKET_PROFORMA = {
         "hesap_sahibi": "Account Holder", "swift_kod": "SWIFT Code",
         "hazirlayan": "Prepared by", "notlar": "Notes",
         "not_gecerlilik_tarihli": "This proforma invoice is valid until {tarih}.",
+        "not_ihracat_kdv": "VAT exempt – export (Turkish VAT Law Art. 11/1-a)",
         "sayfa": "Page", "altbilgi": "SEMTA Aluminium Ladder Manufacturing · Proforma Invoice",
     },
 }
@@ -4635,7 +4657,8 @@ def satis_proforma_pdf_baglam(ts, kalemler, dil, kullanici):
             toplam_agirlik += k.agirlik_toplam
         if k.cbm_toplam is not None:
             toplam_cbm += k.cbm_toplam
-    kdv_toplam = ts.kdv_toplam if yurt_ici else Decimal("0")
+    kdv_goster = yurt_ici or ts.ihracat_kdv0                       # İhracat (KDV %0) belgesinde KDV sütunu/satırı 0,00 olarak GÖRÜNÜR (+ istisna notu)
+    kdv_toplam = Decimal("0") if ts.ihracat_kdv0 else (ts.kdv_toplam if yurt_ici else Decimal("0"))
     genel_toplam = ts.ara_toplam + kdv_toplam
     # Navlun kalem fiyatlarına DAĞITILMAZ (bkz. Satış Teklifi'ndeki navlun_payi/nakliye_dahil_
     # fiyat — proformada BİLİNÇLİ olarak kullanılmaz); yalnız kalemler tablosunun TOPLAM
@@ -4648,6 +4671,8 @@ def satis_proforma_pdf_baglam(ts, kalemler, dil, kullanici):
     if ts.gecerlilik_teslim_tarihi:
         notlar.append(E["not_gecerlilik_tarihli"].format(
             tarih=ts.gecerlilik_teslim_tarihi.strftime("%d.%m.%Y")))
+    if ts.ihracat_kdv0:
+        notlar.append(E["not_ihracat_kdv"])
     return {
         "dil": dil, "E": E,
         "yukleme_sekli_ad": ts.yukleme_sekli.ad_dil(dil) if ts.yukleme_sekli_id else "",
@@ -4657,6 +4682,7 @@ def satis_proforma_pdf_baglam(ts, kalemler, dil, kullanici):
         "ulke_ad": ts.taraf.ulke.ad_dil(dil) if ts.taraf.ulke_id else "",
         "sehir_ad": ts.taraf.sehir.ad_dil(dil) if ts.taraf.sehir_id else "",
         "yurt_ici": yurt_ici,
+        "kdv_goster": kdv_goster,
         "kdv_toplam": kdv_toplam,
         "genel_toplam": genel_toplam,
         "toplam_miktar": toplam_miktar,
@@ -4692,6 +4718,7 @@ _PDF_ETIKET_SIPARIS = {
         "hesap_sahibi": "Hesap Sahibi", "swift_kod": "Swift Kodu",
         "hazirlayan": "Hazırlayan", "notlar": "Notlar",
         "not_teslim_tarihli": "Tahmini teslim tarihi: {tarih}.",
+        "not_ihracat_kdv": "KDV Kanunu 11/1-a uyarınca ihracat istisnası",
         "sayfa": "Sayfa", "altbilgi": "SEMTA Alüminyum Merdiven İmalatı · Sipariş Onayı",
     },
     "en": {
@@ -4711,6 +4738,7 @@ _PDF_ETIKET_SIPARIS = {
         "hesap_sahibi": "Account Holder", "swift_kod": "SWIFT Code",
         "hazirlayan": "Prepared by", "notlar": "Notes",
         "not_teslim_tarihli": "Estimated delivery date: {tarih}.",
+        "not_ihracat_kdv": "VAT exempt – export (Turkish VAT Law Art. 11/1-a)",
         "sayfa": "Page", "altbilgi": "SEMTA Aluminium Ladder Manufacturing · Order Confirmation",
     },
 }
@@ -4739,8 +4767,9 @@ def satis_siparis_pdf_baglam(ts, kalemler, dil, kullanici):
             toplam_agirlik += k.agirlik_toplam
         if k.cbm_toplam is not None:
             toplam_cbm += k.cbm_toplam
-    kdv_toplam = ts.kdv_toplam if yurt_ici else Decimal("0")
-    tevkifat_toplam = ts.tevkifat_toplam
+    kdv_goster = yurt_ici or ts.ihracat_kdv0                       # İhracat (KDV %0) belgesinde KDV sütunu/satırı 0,00 olarak GÖRÜNÜR (+ istisna notu)
+    kdv_toplam = Decimal("0") if ts.ihracat_kdv0 else (ts.kdv_toplam if yurt_ici else Decimal("0"))
+    tevkifat_toplam = Decimal("0") if ts.ihracat_kdv0 else ts.tevkifat_toplam
     odenecek = ts.ara_toplam + kdv_toplam - tevkifat_toplam
     toplam_navlun_dahil = (
         ts.ara_toplam + ts.navlun_tutari if ts.navlun_tutari is not None else None)
@@ -4752,6 +4781,8 @@ def satis_siparis_pdf_baglam(ts, kalemler, dil, kullanici):
     if ts.gecerlilik_teslim_tarihi:
         notlar.append(E["not_teslim_tarihli"].format(
             tarih=ts.gecerlilik_teslim_tarihi.strftime("%d.%m.%Y")))
+    if ts.ihracat_kdv0:
+        notlar.append(E["not_ihracat_kdv"])
     return {
         "dil": dil, "E": E,
         "yukleme_sekli_ad": ts.yukleme_sekli.ad_dil(dil) if ts.yukleme_sekli_id else "",
@@ -4761,6 +4792,7 @@ def satis_siparis_pdf_baglam(ts, kalemler, dil, kullanici):
         "ulke_ad": ts.taraf.ulke.ad_dil(dil) if ts.taraf.ulke_id else "",
         "sehir_ad": ts.taraf.sehir.ad_dil(dil) if ts.taraf.sehir_id else "",
         "yurt_ici": yurt_ici,
+        "kdv_goster": kdv_goster,
         "kdv_toplam": kdv_toplam,
         "tevkifat_toplam": tevkifat_toplam,
         "odenecek": odenecek,
@@ -4920,6 +4952,7 @@ _PDF_ETIKET = {
         "not_birim_fiyat": ("Fiyatlar birim (1 adet) fiyatıdır; miktar ve toplam tutar "
                             "proforma faturada belirtilir."),
         "not_kdv": "Fiyatlara KDV dahil değildir.",
+        "not_ihracat_kdv": "KDV Kanunu 11/1-a uyarınca ihracat istisnası",
         "not_navlun": ("Navlun, seçilen yükleme tipine sığan adede bölünerek ürün başına "
                        "dağıtılmıştır."),
         "not_agirlik_tolerans": "Ürün ve ambalaj ağırlıklarında ±%5 tolerans olabilir.",
@@ -4951,6 +4984,7 @@ _PDF_ETIKET = {
         "not_birim_fiyat": ("Prices are per unit (1 pc); quantities and total amount are "
                             "stated on the proforma invoice."),
         "not_kdv": "Prices exclude VAT.",
+        "not_ihracat_kdv": "VAT exempt – export (Turkish VAT Law Art. 11/1-a)",
         "not_navlun": ("Freight is allocated per unit by dividing it by the quantity that "
                        "fits the selected loading type."),
         "not_agirlik_tolerans": "Product and package weights may vary by ±5%.",

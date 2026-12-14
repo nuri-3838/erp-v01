@@ -82,6 +82,53 @@ def _yuzde(deger, etiket):
     return d
 
 
+IHRACAT_ISTISNA_KODU = "301"          # KDV Kanunu 11/1-a (mal ihracatı) istisna kodu
+
+
+def yurt_disi_taraf_mi(cari=None, aday=None) -> bool:
+    """Karşı taraf yurt dışı mı: cari kategorisi 120-20 (MÜŞTERİLER - YURTDIŞI) ya da ülke ≠ TÜRKİYE.
+    Ülke boşsa (ve kategori yurt dışı değilse) yurt içi sayılır — PDF'teki ``yurt_ici`` kuralıyla aynı."""
+    from core.metin import buyuk_harf_tr
+    ulke = None
+    if cari is not None:
+        kat = cari.kategori if cari.kategori_id else None
+        if kat is not None and (kat.kod_yolu.startswith("120-20") or "YURTDI" in buyuk_harf_tr(kat.ad).replace("Ş", "S")):
+            return True
+        ulke = cari.ulke if cari.ulke_id else None
+    elif aday is not None:
+        ulke = aday.ulke if aday.ulke_id else None
+    return bool(ulke is not None and ulke.kod != "TR")
+
+
+def ihracat_varsayilani(cari=None, aday=None) -> bool:
+    """Başlıktaki "İhracat (KDV %0)" anahtarının varsayılanı (yalnız SATIŞ belgeleri): karşı taraf yurt dışıysa AÇIK."""
+    return yurt_disi_taraf_mi(cari, aday)
+
+
+def sifir_kdv():
+    """%0 KDV oranı kaydı (ihracat fatura tipinin de kullandığı: oran=0, en küçük pk)."""
+    return KdvOrani.objects.filter(oran=0, silindi=False).order_by("pk").first()
+
+
+def _ihracat_uygula(hazir):
+    """Hazırlanan kalemlerin KDV'sini %0'a çeker, tevkifatı kaldırır (ihracatta tevkifat olmaz)."""
+    sifir = sifir_kdv()
+    if sifir is None:
+        raise TeklifSiparisHatasi("%0 KDV oranı tanımlı değil; ihracat belgesi oluşturulamaz.")
+    return [(st, mi, bf, isk, sifir, None, um, v) for (st, mi, bf, isk, _kdv, _tev, um, v) in hazir]
+
+
+def _ihracat_coz(yon, istek, varsayilan=False, mevcut_kod=""):
+    """(ihracat_kdv0, kdv_istisna_kodu) çözer. ``istek`` None → ``varsayilan`` (yeni belgede karşı tarafa göre, güncellemede mevcut değer).
+    İhracat yalnız SATIŞ belgesinde anlamlıdır."""
+    if yon != TeklifSiparis.Yon.SATIS:
+        return False, ""
+    ihracat = bool(istek) if istek is not None else bool(varsayilan)
+    if not ihracat:
+        return False, ""
+    return True, (mevcut_kod or IHRACAT_ISTISNA_KODU)
+
+
 def _hazirla(*, cari_id=None, aday_musteri_id=None, satirlar, mevcut_cari_id=None, irsaliye=False):
     """Ortak hazırlık (oluştur/güncelle): cari VEYA aday müşteri (karşılıklı dışlayıcı —
     ikisi birden ya da hiçbiri verilemez) + satırları doğrular. ``irsaliye``: stok girişi yazacak belge — aşırı birim çevrimi koruması (bkz. core.services.birim_cevrim). (cari, aday_musteri, hazir)
@@ -242,7 +289,8 @@ def _belge_olustur(*, belge_tur, yon, cari=None, aday_musteri=None, tarih,
                    depo=None, banka_hesabi=None, kur=None,
                    irsaliye_no="", yukleme_sekli=None, odeme_kosulu=None, yukleme_tipi=None,
                    teslim_suresi=None, navlun_tutari=None, kullanici=None,
-                   sevk_adresi=None, plaka="", sofor_adi="", sofor_tckn="") -> TeklifSiparis:
+                   sevk_adresi=None, plaka="", sofor_adi="", sofor_tckn="",
+                   ihracat_kdv0=False, kdv_istisna_kodu="") -> TeklifSiparis:
     """Numaralı başlık oluşturur: belge_no = ÖNEK-yıl-sıra (müteselsil/boşluksuz — fiş no ile
     aynı invariant, kullanıcı giremez/değiştiremez). Numara çakışırsa (eşzamanlı oluşturma)
     savepoint geri alınır, bir sonraki sırayla yeniden denenir (fis_olustur ile aynı desen)."""
@@ -265,6 +313,7 @@ def _belge_olustur(*, belge_tur, yon, cari=None, aday_musteri=None, tarih,
                     yukleme_tipi=yukleme_tipi, teslim_suresi=teslim_suresi,
                     navlun_tutari=navlun_tutari,
                     sevk_adresi=sevk_adresi, plaka=plaka, sofor_adi=sofor_adi, sofor_tckn=sofor_tckn,
+                    ihracat_kdv0=ihracat_kdv0, kdv_istisna_kodu=kdv_istisna_kodu,
                     created_by=kullanici, updated_by=kullanici)
         except IntegrityError as e:
             if "uq_teklif_siparis_tur_yon_yil_sira" not in str(e):
@@ -289,7 +338,8 @@ def teklif_siparis_olustur(*, belge_tur, yon, cari_id=None, aday_musteri_id=None
                            yukleme_sekli_id=None, odeme_kosulu_id=None, yukleme_tipi_id=None,
                            teslim_suresi_id=None, banka_hesabi_id=None, kur=None,
                            navlun_tutari=None, taslak_olarak_kaydet=False,
-                           kullanici=None, sevk_adresi_id=None, plaka="", sofor_adi="", sofor_tckn="") -> TeklifSiparis:
+                           kullanici=None, sevk_adresi_id=None, plaka="", sofor_adi="", sofor_tckn="",
+                           ihracat_kdv0=None) -> TeklifSiparis:
     """Teklif/Sipariş/İrsaliye başlığı + kalemlerini oluşturur. Yevmiye ÜRETMEZ; İRSALİYE
     stok hareketi de ÜRETMEZ (o yalnız onaylanınca — bkz. teklif_siparis_onayla). Durum
     TASLAK başlar; belge_no otomatik (müteselsil) üretilir.
@@ -297,7 +347,10 @@ def teklif_siparis_olustur(*, belge_tur, yon, cari_id=None, aday_musteri_id=None
     İSTİSNA — Satış Teklifi (belge_tur=TEKLIF, yon=SATIS): kullanıcı teklifi hazırlar
     hazırlamaz göndermeyi varsayar; ``taslak_olarak_kaydet=True`` verilmediği sürece durum
     doğrudan GONDERILDI başlar (TASLAK → Onayla ekstra adımı atlanır). ``taslak_olarak_
-    kaydet`` diğer 6 belge_tur/yon kombinasyonunda hiçbir etkisi yoktur (hep TASLAK)."""
+    kaydet`` diğer 6 belge_tur/yon kombinasyonunda hiçbir etkisi yoktur (hep TASLAK).
+
+    İHRACAT (KDV %0): ``ihracat_kdv0`` None ise SATIŞ belgesinde karşı taraf yurt dışıysa AÇIK (``ihracat_varsayilani``); True/False elle belirler.
+    Açıkken tüm kalemlerin KDV'si %0, tevkifat yok, istisna kodu 301."""
     if belge_tur not in TeklifSiparis.BelgeTur.values:
         raise TeklifSiparisHatasi("Geçersiz belge türü.")
     if yon not in TeklifSiparis.Yon.values:
@@ -305,6 +358,9 @@ def teklif_siparis_olustur(*, belge_tur, yon, cari_id=None, aday_musteri_id=None
     _aday_musteri_izin_kontrol(belge_tur, yon, aday_musteri_id)
     cari, aday, hazir = _hazirla(cari_id=cari_id, aday_musteri_id=aday_musteri_id,
                                  satirlar=satirlar, irsaliye=(belge_tur == TeklifSiparis.BelgeTur.IRSALIYE))
+    ihracat, istisna = _ihracat_coz(yon, ihracat_kdv0, varsayilan=ihracat_varsayilani(cari, aday))
+    if ihracat:
+        hazir = _ihracat_uygula(hazir)
     pb = _pb_dogrula(para_birimi)
     if pb == "TRY":
         kur = None
@@ -317,7 +373,8 @@ def teklif_siparis_olustur(*, belge_tur, yon, cari_id=None, aday_musteri_id=None
                         gecerlilik_teslim_tarihi=gecerlilik_teslim_tarihi,
                         irsaliye_no=irsaliye_no, **secenekler, **sevk,
                         para_birimi=pb, kur=kur, aciklama=aciklama, depo=depo,
-                        banka_hesabi=banka, kullanici=kullanici)
+                        banka_hesabi=banka, kullanici=kullanici,
+                        ihracat_kdv0=ihracat, kdv_istisna_kodu=istisna)
     _kalemleri_yaz(ts, hazir, kullanici)
     satis_teklifi_mi = belge_tur == TeklifSiparis.BelgeTur.TEKLIF and yon == TeklifSiparis.Yon.SATIS
     if satis_teklifi_mi and not taslak_olarak_kaydet:
@@ -379,7 +436,8 @@ def teklif_siparis_guncelle(ts: TeklifSiparis, *, cari_id=None, aday_musteri_id=
                             aciklama="", depo_id=None, irsaliye_no="",
                             yukleme_sekli_id=None, odeme_kosulu_id=None, yukleme_tipi_id=None,
                             teslim_suresi_id=None, banka_hesabi_id=None, kur=None,
-                            navlun_tutari=None, kullanici=None, sevk_adresi_id=None, plaka="", sofor_adi="", sofor_tckn="") -> TeklifSiparis:
+                            navlun_tutari=None, kullanici=None, sevk_adresi_id=None, plaka="", sofor_adi="", sofor_tckn="",
+                            ihracat_kdv0=None) -> TeklifSiparis:
     """Teklif/Sipariş/İrsaliye başlığı + kalemlerini günceller (belge_tur/yon/belge_no SABİT —
     hangi ekrana ait olduğunu ve numarasını belirler, değişmez). Onaylı belge düzenlenemez
     (önce onayı geri alın); bir sonraki aşamaya dönüştürülmüş belge de düzenlenemez (bkz.
@@ -401,6 +459,10 @@ def teklif_siparis_guncelle(ts: TeklifSiparis, *, cari_id=None, aday_musteri_id=
     _aday_musteri_izin_kontrol(ts.belge_tur, ts.yon, aday_musteri_id)
     cari, aday, hazir = _hazirla(cari_id=cari_id, aday_musteri_id=aday_musteri_id,
                                  satirlar=satirlar, mevcut_cari_id=ts.cari_id, irsaliye=(ts.belge_tur == TeklifSiparis.BelgeTur.IRSALIYE))
+    ihracat, istisna = _ihracat_coz(ts.yon, ihracat_kdv0, varsayilan=ts.ihracat_kdv0, mevcut_kod=ts.kdv_istisna_kodu)   # None → mevcut değer korunur
+    if ihracat:
+        hazir = _ihracat_uygula(hazir)
+    ts.ihracat_kdv0, ts.kdv_istisna_kodu = ihracat, istisna
     pb = _pb_dogrula(para_birimi)
     if pb == "TRY":
         kur = None
@@ -426,7 +488,8 @@ def teklif_siparis_guncelle(ts: TeklifSiparis, *, cari_id=None, aday_musteri_id=
     ts.save(update_fields=["cari", "aday_musteri", "tarih", "gecerlilik_teslim_tarihi",
                            "para_birimi", "kur", "aciklama", "depo", "banka_hesabi",
                            "irsaliye_no", "yukleme_sekli", "odeme_kosulu", "yukleme_tipi",
-                           "teslim_suresi", "navlun_tutari", "sevk_adresi", "plaka", "sofor_adi", "sofor_tckn", "updated_by", "updated_at"])
+                           "teslim_suresi", "navlun_tutari", "sevk_adresi", "plaka", "sofor_adi", "sofor_tckn",
+                           "ihracat_kdv0", "kdv_istisna_kodu", "updated_by", "updated_at"])
     _kalemleri_yaz(ts, hazir, kullanici)
     return ts
 
@@ -668,6 +731,7 @@ def teklifi_proformaya_cevir(teklif: TeklifSiparis, *, tarih, kullanici=None) ->
                               kur=teklif.kur, aciklama=teklif.aciklama,
                               yukleme_sekli=teklif.yukleme_sekli, odeme_kosulu=teklif.odeme_kosulu,
                               yukleme_tipi=teklif.yukleme_tipi, navlun_tutari=teklif.navlun_tutari,
+                              ihracat_kdv0=teklif.ihracat_kdv0, kdv_istisna_kodu=teklif.kdv_istisna_kodu,
                               kaynak_teklif=teklif, kullanici=kullanici)
     for k in kalemler:
         TeklifSiparisKalem.objects.create(
@@ -715,6 +779,7 @@ def proformayi_siparise_cevir(proforma: TeklifSiparis, *, tarih, kullanici=None)
                              odeme_kosulu=proforma.odeme_kosulu,
                              yukleme_tipi=proforma.yukleme_tipi,
                              navlun_tutari=proforma.navlun_tutari,
+                             ihracat_kdv0=proforma.ihracat_kdv0, kdv_istisna_kodu=proforma.kdv_istisna_kodu,
                              kaynak_proforma=proforma, kullanici=kullanici)
     for k in kalemler:
         TeklifSiparisKalem.objects.create(
@@ -763,6 +828,7 @@ def siparisi_irsaliyeye_cevir(siparis: TeklifSiparis, *, tarih, depo_id,
                               aciklama=siparis.aciklama,
                               yukleme_sekli=siparis.yukleme_sekli, odeme_kosulu=siparis.odeme_kosulu,
                               yukleme_tipi=siparis.yukleme_tipi, navlun_tutari=siparis.navlun_tutari,
+                              ihracat_kdv0=siparis.ihracat_kdv0, kdv_istisna_kodu=siparis.kdv_istisna_kodu,
                               kaynak_siparis=siparis, depo=depo, kullanici=kullanici, irsaliye_no=irsaliye_no,
                               **_sevk_bilgisi(TeklifSiparis.BelgeTur.IRSALIYE, siparis.yon, siparis.cari, sevk_adresi_id, plaka, sofor_adi, sofor_tckn))
     from core.sayi import yuvarla
@@ -907,6 +973,12 @@ def irsaliyeleri_faturaya_cevir(irsaliyeler, kullanici=None):
     if len(pbler) != 1:
         raise TeklifSiparisHatasi(f"Seçilen irsaliyelerin para birimi farklı ({', '.join(sorted(pbler))}); tek faturaya yalnız aynı para birimindeki irsaliyeler çevrilebilir.")
     irsaliyeler.sort(key=lambda t: (t.tarih, t.pk))
+    ihracat_kdv_id = None
+    if any(i.ihracat_kdv0 for i in irsaliyeler):
+        sifir = sifir_kdv()
+        if sifir is None:
+            raise TeklifSiparisHatasi("%0 KDV oranı tanımlı değil; ihracat irsaliyesi faturaya çevrilemez.")
+        ihracat_kdv_id = sifir.pk
     satirlar, kaynaklar = [], []
     for i in irsaliyeler:
         kalemler = list(i.kalemler.filter(silindi=False).order_by("id"))
@@ -917,7 +989,8 @@ def irsaliyeleri_faturaya_cevir(irsaliyeler, kullanici=None):
             # ALIŞ: irsaliye satırının KG'si (miktar) + AD'si (uretim_miktar) faturaya devralınır; stok hareketini irsaliye yazmıştır, maliyet AD başına = satır tutarı ÷ AD
             # (stok_ortalama.irsaliye_girislerini_fiyatla). Satış irsaliyesinde uretim_miktar taşınmaz.
             satirlar.append({"stok_id": k.stok_id, "miktar": k.miktar, "birim_fiyat": k.net_birim_fiyat_tam, "varyant": k.varyant_id,
-                             "stok_miktar": k.uretim_miktar if i.yon == TeklifSiparis.Yon.ALIS else None})
+                             "stok_miktar": k.uretim_miktar if i.yon == TeklifSiparis.Yon.ALIS else None,
+                             "kdv_id": ihracat_kdv_id if i.ihracat_kdv0 else None})        # ihracat irsaliyesi: satır KDV'si %0 (fatura tipi İhracat seçilince zaten %0'a zorlanır)
             kaynaklar.append(k)
     yon = irsaliyeler[0].yon
     son_irsaliye = max(i.tarih for i in irsaliyeler)
@@ -925,6 +998,9 @@ def irsaliyeleri_faturaya_cevir(irsaliyeler, kullanici=None):
         cari_id=irsaliyeler[0].cari_id, tarih=(son_irsaliye if yon == TeklifSiparis.Yon.ALIS else max(son_irsaliye, tr_bugun())), satirlar=satirlar,   # satış faturası genelde irsaliyeden sonra kesilir: taslak bugünle açılır (formdan değişir)
         tip_id=None, yon=yon, para_birimi=irsaliyeler[0].para_birimi,
         depo_id=irsaliyeler[0].depo_id, kullanici=kullanici)
+    if all(i.ihracat_kdv0 for i in irsaliyeler):                   # tüm irsaliyeler ihracat → faturada istisna kodu (bilgi; fiş/mizan mantığı değişmez)
+        fatura.kdv_istisna_kodu = irsaliyeler[0].kdv_istisna_kodu or IHRACAT_ISTISNA_KODU
+        fatura.save(update_fields=["kdv_istisna_kodu"])
     for i in irsaliyeler:
         i.fatura = fatura
         i.updated_by = kullanici

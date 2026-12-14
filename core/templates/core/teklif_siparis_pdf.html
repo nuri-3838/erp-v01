@@ -146,6 +146,9 @@
       {% endif %}
       <tr><td colspan="4" class="sag">ÖDENECEK</td>
         <td colspan="3" class="sag mono">{{ ts.odenecek|tr_para }} {{ ts.para_birimi }}</td></tr>
+      {% if ts.ihracat_kdv0 %}
+      <tr><td colspan="7" style="font-size:9px;color:#555;padding-top:6px">KDV Kanunu 11/1-a uyarınca ihracat istisnası — VAT exempt – export (Turkish VAT Law Art. 11/1-a)</td></tr>
+      {% endif %}
     </tfoot>
   </table>
   {% endif %}

@@ -2820,6 +2820,8 @@ class TeklifSiparisForm(forms.Form):
         self.fields["cari"].label_from_instance = lambda o: f"{o.kod}  {o.unvan}"
         self.fields["cari"].widget.attrs["class"] = "akilli-sec"
         self.fields["kur"].widget.attrs.update({"class": "kur-girdi", "autocomplete": "off"})
+        if yon == "SATIS":                                                # satış sipariş/irsaliye: İhracat (KDV %0) anahtarı (karşı tarafa göre JS varsayılanı)
+            self.fields["ihracat_kdv0"] = forms.BooleanField(label="İhracat (KDV %0 — istisna kodu 301)", required=False)
         from core.models import TeklifSiparis
         if belge_tur == TeklifSiparis.BelgeTur.SIPARIS:
             self.fields["gecerlilik_teslim_tarihi"].label = "Teslim Tarihi"
@@ -3002,6 +3004,9 @@ class SatisBelgeBaslikForm(forms.Form):
     # olustur, taslak_olarak_kaydet kwarg'ı).
     taslak_olarak_kaydet = forms.BooleanField(
         label="Taslak olarak kaydet", required=False)
+    # İhracat (KDV %0, istisna 301): işaretliyse tüm kalemlerin KDV'si %0. Varsayılanı karşı tarafa göre ekranda JS belirler
+    # (cari_meta/aday_meta "ihracat"); servis katmanı da aynı kuralı uygular (bkz. teklif_siparis.ihracat_varsayilani).
+    ihracat_kdv0 = forms.BooleanField(label="İhracat (KDV %0)", required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

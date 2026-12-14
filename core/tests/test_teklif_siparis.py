@@ -1036,6 +1036,7 @@ class TeklifSiparisViewTest(TestCase):
         from core.models import Ulke
         from core.services.teklif_siparis import teklif_siparis_olustur
         ulke = Ulke.objects.create(kod="DE", ad="ALMANYA")
+        KdvOrani.objects.create(oran=Decimal("0"), aciklama="%00 KDV")      # yurt dışı satış belgesi ihracat (KDV %0) varsayılanıyla açılır
         self.cari.ulke = ulke
         self.cari.save(update_fields=["ulke"])
         teklif_siparis_olustur(
@@ -1093,6 +1094,7 @@ class TeklifSiparisViewTest(TestCase):
         from core.services.teklif_siparis import teklif_siparis_olustur
         de = Ulke.objects.create(kod="DE", ad="ALMANYA")
         fr = Ulke.objects.create(kod="FR", ad="FRANSA")
+        KdvOrani.objects.create(oran=Decimal("0"), aciklama="%00 KDV")      # yurt dışı satış belgesi ihracat (KDV %0) varsayılanıyla açılır
         _hesap("120.09", "FRANSIZ MÜŞTERİ HESABI")
         cari2 = Cari.objects.create(kod="C-ULKE2", unvan="FRANSIZ MÜŞTERİ",
                                     muhasebe_kodu="120.09", ulke=fr,

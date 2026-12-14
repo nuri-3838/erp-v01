@@ -117,7 +117,7 @@ class SatisProformaTest(TestCase):
         self.client.force_login(self.yon)
         r = self.client.get(reverse("core:satis_proforma_ekle"))
         self.assertEqual(r.context["cari_meta"][str(self.cari.pk)],
-                         {"pb": "USD", "iskonto": 10.0})
+                         {"pb": "USD", "iskonto": 10.0, "ihracat": False})
         self.assertIn("aday_meta", r.context)
 
     def test_duzenle_get_ve_post_miktar_guncellenir(self):

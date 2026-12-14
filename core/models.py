@@ -1788,6 +1788,8 @@ class Fatura(TemelModel):
         "Depo", verbose_name="depo", null=True, blank=True,
         on_delete=models.PROTECT, related_name="faturalar")
     aciklama = models.CharField("açıklama", max_length=300, blank=True, default="")
+    # İhracat irsaliyesinden gelen taslakta KDV istisna kodu (301); yalnız bilgi — muhasebe/fiş mantığı kullanmaz.
+    kdv_istisna_kodu = models.CharField("KDV istisna kodu", max_length=10, blank=True, default="")
     # Ortak adına (şahsi) alış: şirkete kesilmiş ama ortağın şahsi harcaması olan GİDER
     # faturası. İşaretliyse kalem(ler)in KDV DAHİL tutarı sahsi_ortak'a (131 ailesi) borçlanır,
     # KDV normal 191'e borçlanır AMA aynı tutar "FAZLA KDV" (602.01) hesabına alacak yazılır —
@@ -2222,6 +2224,11 @@ class TeklifSiparis(TemelModel):
     # (TeklifSiparisKalem.navlun_payi — seçilen yükleme tipine sığan adede bölünür).
     navlun_tutari = models.DecimalField(
         "navlun tutarı", max_digits=18, decimal_places=2, null=True, blank=True)
+    # İHRACAT (KDV %0, 2026-12-14): SATIŞ belgesinde karşı taraf yurt dışıysa kalem KDV'si %0 ve
+    # istisna kodu 301 (KDV Kanunu 11/1-a). Başlıkta anahtar; varsayılanı karşı tarafa göre servis belirler
+    # (core.services.teklif_siparis.ihracat_varsayilani), kullanıcı elle değiştirebilir; dönüşümlerde taşınır.
+    ihracat_kdv0 = models.BooleanField("ihracat (KDV %0)", default=False)
+    kdv_istisna_kodu = models.CharField("KDV istisna kodu", max_length=10, blank=True, default="")
     # Hangi TEKLIF'ten dönüştürüldüğü (self-FK). ALIŞ'ta hedef SIPARIS (otomatik), SATIŞ'ta
     # hedef PROFORMA (elle) — related_name bu yüzden yöne göre Sipariş VEYA Proforma
     # taşıyabilen genel bir isim ("donusen_belgeler"). Tek seferlik dönüşüm — servis
