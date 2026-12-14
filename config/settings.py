@@ -25,6 +25,17 @@ IK_OZEL_DIR = BASE_DIR / "ozel_dosyalar"
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
+
+def anahtar_listesi(ham):
+    """Virgülle ayrılmış anahtar listesi -> liste (boşluk/boş öğe atılır). Değer HİÇBİR yere yazdırılmaz."""
+    return [a.strip() for a in (ham or "").split(",") if a.strip()]
+
+
+# Anahtar döndürme (rotasyon): ESKİ SECRET_KEY değerleri .env'de DJANGO_SECRET_KEY_FALLBACKS (virgülle ayrılmış)
+# olarak tutulur; Django oturum/çerez imzasını bunlarla da doğrular → kullanıcılar oturumdan atılmaz.
+# Yeni imzalar HER ZAMAN SECRET_KEY ile atılır. Süre dolunca (yaklaşık 7 gün) satır .env'den SİLİNİR.
+SECRET_KEY_FALLBACKS = anahtar_listesi(os.environ.get("DJANGO_SECRET_KEY_FALLBACKS"))
+
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "False") == "True"
 

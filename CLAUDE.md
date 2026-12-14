@@ -44,6 +44,12 @@ e-Fatura / e-Arşiv / e-İrsaliye / e-Defter / beyanname üretimi. Bu ERP resmi/
 ## Dokunma
 Eski `semta_erp` projesiyle ilgisi yok. Buraya hiçbir şey kopyalama; o sadece ayrı bir referans.
 
+## Gizli değerler — `.env` ASLA yazdırılmaz (2026-12-14, sızıntı sonrası kalıcı kural)
+- `.env` (yerel ve sunucu) içeriği, `DJANGO_SECRET_KEY`, `DJANGO_SECRET_KEY_FALLBACKS`, `DB_PASSWORD`, `ADMIN_URL` ve her API anahtarı/parola **hiçbir çıktıda, logda, commit'te, raporda, hafızada GÖSTERİLMEZ**. Gerekirse yalnız anahtar ADI, uzunluk veya hash karşılaştırması ("aynı/farklı") kullanılır.
+- Yasak: `cat/less/more/head/tail/bat/type/Get-Content/grep/sed/awk .env`, `source .env`, `printenv`/`env` dökümü, `set -x` ile `.env` yükleyen betik, hata mesajına değer basan `bash -c`/`export $(cat .env)` kalıpları (bash `.env` içindeki `(`, `)`, `#` yüzünden hatada satırı yazdırır). Okuma gerekiyorsa değeri **değişkende tut, çıktıya verme**; betik içinde `set +x`.
+- Sunucuda `.env` değişikliği: atomik yaz (`umask 077`, geçici dosya + `mv`), izin 600, önce yedek; değer ekrana basılmaz.
+- Anahtar döndürme: yeni `DJANGO_SECRET_KEY` + eskisi `DJANGO_SECRET_KEY_FALLBACKS`'e (oturumlar düşmesin); fallback ~7 gün sonra silinir. `.claude/settings.json` içindeki `deny` kuralları bu kuralın teknik tamamlayıcısıdır.
+
 ## Kapsam genişletme notu (bilinçli, 2026-05-30)
 Giriş + kullanıcı bazlı ekran yetkisi v0.1'e **bilinçli** eklendi (normalde v0.7). Gerekçe: sistem ekipçe kullanılacak. Mimari: modül (MUHASEBE) → ekran (7 rapor/giriş ekranı) → **kullanıcı bazlı** erişim (sabit rol yok). Şimdilik yalnızca erişim düzeyi (görür/göremez); "görür ama değiştiremez" ileride. Yeni modüller (Stok/Cari/Üretim) aynı mantıkla eklenecek.
 
