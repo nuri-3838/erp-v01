@@ -56,3 +56,15 @@ class DosyaAdiTest(SimpleTestCase):
         self.assertIn(f"filename*=UTF-8''{quote(ad, safe='')}", d)                                       # Türkçe asıl ad
         self.assertTrue(content_disposition(ad, "inline").startswith("inline; "))
         d.encode("latin-1")                                                                              # başlık latin-1'e sığar (Django başlık kuralı)
+
+    def test_en_ciktida_uzantidan_once_en_eki(self):
+        self.assertEqual(belge_dosya_adi("SSP-2026-0006", "KREZ", "pdf", "en"), "SSP-2026-0006_KREZ_EN.pdf")
+        self.assertEqual(belge_dosya_adi("SSP-2026-0006", "KREZ", "xlsx", "en"), "SSP-2026-0006_KREZ_EN.xlsx")
+        self.assertEqual(belge_dosya_adi("SSP-2026-0006", "KREZ", "pdf", "tr"), "SSP-2026-0006_KREZ.pdf")      # TR değişmez
+        self.assertEqual(belge_dosya_adi("SSP-2026-0006", "KREZ", "pdf"), "SSP-2026-0006_KREZ.pdf")
+        self.assertEqual(belge_dosya_adi("", "", "pdf", "en"), "belge_EN.pdf")
+
+    def test_en_eki_uzun_adda_kesilmez(self):
+        ad = belge_dosya_adi("SST-2026-0045", "Ş" * 300, "pdf", "en")
+        self.assertLessEqual(len(ad), MAKS_UZUNLUK)
+        self.assertTrue(ad.endswith("_EN.pdf"), ad)

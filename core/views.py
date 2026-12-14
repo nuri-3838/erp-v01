@@ -4863,18 +4863,16 @@ def teklif_siparis_pdf(request, pk):
         with open(logo_yol, "rb") as f:
             ctx["logo_b64"] = base64.b64encode(f.read()).decode("ascii")
     sablon = "core/teklif_siparis_pdf.html"
-    dosya_adi = belge_dosya_adi(ts.belge_no or ts.pk, ts.taraf.unvan, "pdf")
-    ctx["belge_basligi"] = _belge_basligi(ts, "en" if request.GET.get("dil") == "en" else "tr")
+    dil = "en" if request.GET.get("dil") == "en" else "tr"
+    dosya_adi = belge_dosya_adi(ts.belge_no or ts.pk, ts.taraf.unvan, "pdf", dil)
+    ctx["belge_basligi"] = _belge_basligi(ts, dil)
     if sat_teklif:
-        dil = "en" if request.GET.get("dil") == "en" else "tr"
         ctx.update(satis_teklif_pdf_baglam(ts, kalemler, dil, request.user))
         sablon = "core/satis_teklif_pdf.html"
     elif sat_proforma:
-        dil = "en" if request.GET.get("dil") == "en" else "tr"
         ctx.update(satis_proforma_pdf_baglam(ts, kalemler, dil, request.user))
         sablon = "core/satis_proforma_pdf.html"
     elif sat_siparis:
-        dil = "en" if request.GET.get("dil") == "en" else "tr"
         ctx.update(satis_siparis_pdf_baglam(ts, kalemler, dil, request.user))
         sablon = "core/satis_siparis_pdf.html"
     html = render_to_string(sablon, ctx)
@@ -4927,7 +4925,7 @@ def teklif_siparis_xlsx(request, pk):
             k.varyant_metni = varyant_servis.standart_disi_metin(k.varyant_id, dil)
     veri = xlsx_uret(ts, kalemler, ctx, dil, firma_unvan=firma_servis.firma_bilgisi_getir().unvan,
                      navlunlu=bool(sat_teklif and ctx.get("navlun_var")))
-    resp = _xlsx_yanit(veri, "", dosya_adi=belge_dosya_adi(ts.belge_no or ts.pk, ts.taraf.unvan, "xlsx"))   # PDF ile aynı ad kuralı
+    resp = _xlsx_yanit(veri, "", dosya_adi=belge_dosya_adi(ts.belge_no or ts.pk, ts.taraf.unvan, "xlsx", dil))   # PDF ile aynı ad kuralı
     resp["Cache-Control"] = "no-store"
     return resp
 

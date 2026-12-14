@@ -229,3 +229,45 @@ class UlkeSehirViewTest(TestCase):
                 self.assertIn("select[data-ulke-bagli]", html)                              # ortak betik (tek kopya) sayfada
                 self.assertIn("data-ulke-bagli", html)
                 self.assertEqual(html.count("select[data-ulke-bagli]"), 1)
+
+
+class AkilliAramaBagliTest(TestCase):
+    """Aday ve cari formlarında ülke/şehir yazarak aranır: ortak akıllı-seç bağlı, katlama fonksiyonu sayfada, süzme betiğinden ÖNCE kurulur."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.yonetici = User.objects.create_superuser("aramayon", password="x")
+        cls.tr, cls.de, cls.kayseri, cls.ankara, cls.berlin = _lokasyon()
+
+    def setUp(self):
+        self.client.force_login(self.yonetici)
+
+    def _sayfa(self, ad, *args):
+        r = self.client.get(reverse(ad, args=args))
+        self.assertEqual(r.status_code, 200)
+        return r.content.decode()
+
+    def _denetle(self, html):
+        for ad in ("ulke", "sehir"):
+            etiket = re.search(rf'<select[^>]*name="{ad}"[^>]*>', html).group(0)
+            self.assertIn("akilli-sec", etiket, ad)
+        self.assertIn("data-ulke-bagli", html)
+        self.assertIn("window.aramaKatla = function", html)
+        return html
+
+    def test_aday_ekle_ve_duzenle_formlari(self):
+        aday = AdayMusteri.objects.create(unvan="ARAMA ADAYI", ulke=self.tr, sehir=self.kayseri,
+                                          kategori_id=varsayilan_kaynak_id(),
+                                          tip=AdayTipTanim.objects.get(sistem_kodu="ADAY"),
+                                          asama=AdayAsamaTanim.objects.get(sistem_kodu="YENI"),
+                                          created_by=self.yonetici, updated_by=self.yonetici)
+        for html in (self._sayfa("core:aday_musteri_ekle"), self._sayfa("core:aday_musteri_duzenle", aday.pk)):
+            self._denetle(html)
+            self.assertEqual(html.count("window.akilliSecKur = kur"), 1)                     # ortak bileşen bir kez
+            self.assertLess(html.index("window.akilliSecKur = kur"), html.index("data-ulke-kuruldu"))   # önce arama kutusu, sonra ülke süzmesi
+            self.assertIn("window.aramaKatla(t)", html)
+
+    def test_cari_formu_ayni_katlamayi_kullanir(self):
+        html = self._denetle(self._sayfa("core:cari_ekle"))
+        self.assertIn("window.aramaKatla(t)", html)
+        self.assertNotIn("t.toLocaleLowerCase('tr')", html)

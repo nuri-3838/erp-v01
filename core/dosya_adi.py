@@ -1,6 +1,6 @@
 """İndirilen belgelerin (teklif/proforma/sipariş PDF + Excel) dosya adı ve Content-Disposition başlığı — tek yer.
 
-Ad: ``<BELGE NO>_<CARİ ADI>.<uzantı>``; dosya sisteminde geçersiz karakterler temizlenir, sondaki nokta/boşluk atılır ("ŞTİ." → ".." olmaz), toplam ad
+Ad: ``<BELGE NO>_<CARİ ADI>.<uzantı>``; İngilizce çıktıda (``dil="en"``) uzantıdan önce ``_EN`` eklenir; dosya sisteminde geçersiz karakterler temizlenir, sondaki nokta/boşluk atılır ("ŞTİ." → ".." olmaz), toplam ad
 (uzantı dahil) en fazla ``MAKS_UZUNLUK`` karakter. Başlıkta ASCII yedek (``filename=``, Türkçe harfler karşılığına çevrilir: Ç→C Ğ→G İ→I Ö→O Ş→S Ü→U,
 küçükleri de) + RFC 6266 ``filename*=UTF-8''`` (Türkçe asıl ad) birlikte gider."""
 import re
@@ -22,12 +22,13 @@ def _parca(deger) -> str:
     return re.sub(r"\s+", " ", s).strip(" .")
 
 
-def belge_dosya_adi(belge_no, cari_adi, uzanti: str) -> str:
-    """``<BELGE NO>_<CARİ ADI>.<uzantı>`` — toplam ``MAKS_UZUNLUK`` karakteri geçmez; ad boşsa 'belge'."""
+def belge_dosya_adi(belge_no, cari_adi, uzanti: str, dil: str = "tr") -> str:
+    """``<BELGE NO>_<CARİ ADI>[_EN].<uzantı>`` — toplam ``MAKS_UZUNLUK`` karakteri geçmez (``_EN`` kesilmez); ad boşsa 'belge'."""
     uz = "." + str(uzanti).lstrip(".").lower()
     govde = "_".join(p for p in (_parca(belge_no), _parca(cari_adi)) if p)
-    govde = govde[: MAKS_UZUNLUK - len(uz)].rstrip(" ._-")        # kesilince sonda nokta/boşluk/ayraç kalmasın
-    return (govde or "belge") + uz
+    ek = "_EN" if dil == "en" else ""
+    govde = govde[: MAKS_UZUNLUK - len(uz) - len(ek)].rstrip(" ._-")   # kesilince sonda nokta/boşluk/ayraç kalmasın
+    return (govde or "belge") + ek + uz
 
 
 def ascii_ad(dosya_adi: str) -> str:

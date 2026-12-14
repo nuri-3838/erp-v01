@@ -182,9 +182,22 @@ class BilancoTarihForm(forms.Form):
 _KAPALI = {"autocomplete": "off"}
 
 
+def _eposta_giris_adi(eposta, haric_pk=None):
+    """TC'siz kullanıcının giriş adı = e-posta (küçük harf). Boş / 150 karakteri aşan / başkasında olan e-posta reddedilir."""
+    ad = (eposta or "").strip().lower()
+    if not ad:
+        raise forms.ValidationError("TC boşsa e-posta zorunlu: kullanıcı e-posta adresiyle giriş yapar.")
+    if len(ad) > User._meta.get_field("username").max_length:
+        raise forms.ValidationError("Giriş adı olarak kullanılacak e-posta en fazla 150 karakter olabilir.")
+    if User.objects.filter(username__iexact=ad).exclude(pk=haric_pk).exists():
+        raise forms.ValidationError("Bu e-posta ile giriş yapan bir kullanıcı zaten var.")
+    return ad
+
+
 class KullaniciEkleForm(forms.Form):
     tc = forms.CharField(
-        label="TC Kimlik No", max_length=11, validators=[tc_dogrula],
+        label="TC Kimlik No", max_length=11, required=False, validators=[tc_dogrula],
+        help_text="İsteğe bağlı. Boş bırakılırsa kullanıcı e-posta adresiyle giriş yapar (e-posta zorunlu olur).",
         widget=forms.TextInput(attrs={**_KAPALI, "inputmode": "numeric"}),
     )
     isim = forms.CharField(
@@ -207,10 +220,22 @@ class KullaniciEkleForm(forms.Form):
     )
 
     def clean_tc(self):
-        tc = self.cleaned_data["tc"].strip()
-        if User.objects.filter(username=tc).exists():
+        tc = (self.cleaned_data.get("tc") or "").strip()
+        if tc and User.objects.filter(username=tc).exists():
             raise forms.ValidationError("Bu TC ile kayıtlı kullanıcı zaten var.")
         return tc
+
+    def clean(self):
+        cleaned = super().clean()
+        # TC geçersizse (hata zaten alanda) e-postaya DÜŞÜLMEZ: kullanıcı TC'yi düzeltsin ya da boşaltsın.
+        if "tc" in cleaned and not cleaned["tc"] and "email" not in self.errors:
+            try:
+                cleaned["giris_adi"] = _eposta_giris_adi(cleaned.get("email"))
+            except forms.ValidationError as e:
+                self.add_error("email", e)
+        elif cleaned.get("tc"):
+            cleaned["giris_adi"] = cleaned["tc"]
+        return cleaned
 
     def clean_sifre(self):
         sifre = self.cleaned_data["sifre"]
@@ -220,7 +245,7 @@ class KullaniciEkleForm(forms.Form):
     def kaydet(self) -> User:
         cd = self.cleaned_data
         u = User(
-            username=cd["tc"],
+            username=cd["giris_adi"],
             first_name=buyuk_harf_tr(cd["isim"].strip()),
             last_name=buyuk_harf_tr(cd["soyisim"].strip()),
             email=(cd.get("email") or "").strip().lower(),
@@ -258,6 +283,9 @@ class KullaniciDuzenleForm(forms.Form):
 
     def __init__(self, *args, kullanici=None, **kwargs):
         self.kullanici = kullanici
+        # Giriş adı e-postası olan (TC'siz açılmış) kullanıcı — yalnız bunlarda giriş adı e-postayı izler; başka hesaplara dokunulmaz.
+        self.eposta_ile_giris = bool(kullanici and "@" in kullanici.username
+                                     and kullanici.username.lower() == (kullanici.email or "").lower())
         if kullanici is not None and not args and "data" not in kwargs:
             try:
                 profil = kullanici.profil
@@ -279,9 +307,21 @@ class KullaniciDuzenleForm(forms.Form):
             password_validation.validate_password(sifre, self.kullanici)
         return sifre
 
+    def clean(self):
+        cleaned = super().clean()
+        # E-posta ile giriş yapan (TC'siz) kullanıcıda giriş adı e-postayı izler; e-posta boşaltılamaz.
+        if self.eposta_ile_giris and "email" not in self.errors:
+            try:
+                cleaned["giris_adi"] = _eposta_giris_adi(cleaned.get("email"), haric_pk=self.kullanici.pk)
+            except forms.ValidationError as e:
+                self.add_error("email", e)
+        return cleaned
+
     def kaydet(self) -> User:
         cd = self.cleaned_data
         u = self.kullanici
+        if cd.get("giris_adi"):
+            u.username = cd["giris_adi"]
         u.first_name = buyuk_harf_tr(cd["isim"].strip())
         u.last_name = buyuk_harf_tr(cd["soyisim"].strip())
         u.email = (cd.get("email") or "").strip().lower()
@@ -3613,6 +3653,13 @@ class GirisForm(AuthenticationForm):
     davranış hiç değişmez — yalnız işaretlenince oturum 30 gün sürer."""
 
     beni_hatirla = forms.BooleanField(label="Beni hatırla (30 gün)", required=False)
+
+    def clean_username(self):
+        ad = self.cleaned_data.get("username") or ""
+        # E-posta ile giriş büyük/küçük harfe takılmasın (giriş adı küçük harfle saklanır); birebir eşleşen hesap varsa dokunulmaz.
+        if "@" in ad and not User.objects.filter(username=ad).exists():
+            ad = ad.lower()
+        return ad
 
 
 _TR = ZoneInfo("Europe/Istanbul")

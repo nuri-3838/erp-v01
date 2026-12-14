@@ -332,7 +332,8 @@ class SatisTeklifTest(TestCase):
         self.assertNotIn("-TR.pdf", pdf["Content-Disposition"])
         pdf_en = self.client.get(reverse("core:teklif_siparis_pdf", args=[ts.pk]) + "?dil=en")
         self.assertEqual(pdf_en.status_code, 200)
-        self.assertIn(beklenen_parca, pdf_en["Content-Disposition"])
+        en_ad = f"{ts.belge_no}_{self.cari.unvan}_EN.pdf"                                               # EN indirmede uzantıdan önce _EN
+        self.assertIn(f"filename*=UTF-8''{quote(en_ad, safe='')}", pdf_en["Content-Disposition"])
         self.assertNotIn("-EN.pdf", pdf_en["Content-Disposition"])
 
     def test_pdf_ingilizce_sablon_etiketleri_ve_ad_en(self):

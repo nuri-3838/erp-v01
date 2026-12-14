@@ -44,11 +44,11 @@
     return o && o.value ? o.textContent.trim() : ''; }
   function ac(sel, inp, filt){
     aktifInp = inp; konumla(inp);
-    filt = (filt||'').toLocaleLowerCase('tr'); gListe.innerHTML=''; var n=0;
+    filt = window.aramaKatla(filt); gListe.innerHTML=''; var n=0;
     var bos = sel.options[0] && !sel.options[0].value ? sel.options[0].textContent.trim() : '— seç —';
     Array.prototype.forEach.call(sel.options, function(o){
       var t = o.value ? o.textContent.trim() : bos;
-      if(o.value && filt && t.toLocaleLowerCase('tr').indexOf(filt) < 0) return;
+      if(o.value && filt && window.aramaKatla(t).indexOf(filt) < 0) return;
       if(n++ > 80) return;
       var d = document.createElement('div'); d.className='akilli-secenek'; d.textContent=t;
       d.addEventListener('mousedown', function(ev){ ev.preventDefault();

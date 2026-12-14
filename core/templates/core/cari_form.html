@@ -177,13 +177,13 @@
     return o && o.value ? o.textContent.trim() : ''; }
   function ac(sel, inp, filt){
     aktifInp = inp; konumla(inp);
-    filt = (filt||'').toLocaleLowerCase('tr'); gListe.innerHTML=''; var n=0;
+    filt = window.aramaKatla(filt); gListe.innerHTML=''; var n=0;
     var kelimeler = filt.split(/\s+/).filter(Boolean);                       // sırasız çok kelimeli arama: TÜM kelimeler (il / ad / kod) geçmeli (ör. "istanbul yenikapı", "34224")
     var bos = sel.options[0] && !sel.options[0].value ? sel.options[0].textContent.trim() : '— seç —';
     var sonGrup = null;
     Array.prototype.forEach.call(sel.options, function(o){
       var t = o.value ? o.textContent.trim() : bos;
-      if(o.value && kelimeler.length){ var tl = t.toLocaleLowerCase('tr'); if(!kelimeler.every(function(k){ return tl.indexOf(k) > -1; })) return; }
+      if(o.value && kelimeler.length){ var tl = window.aramaKatla(t); if(!kelimeler.every(function(k){ return tl.indexOf(k) > -1; })) return; }
       if(n++ > 80) return;
       if(o.parentNode && o.parentNode.tagName === 'OPTGROUP' && o.parentNode.label !== sonGrup){      // il öne çıkarma grupları ("KAYSERİ vergi daireleri" / "Diğer iller")
         sonGrup = o.parentNode.label;

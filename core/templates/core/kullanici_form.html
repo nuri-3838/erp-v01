@@ -11,7 +11,11 @@
   </div>
 
   {% if duzenlenen %}
+    {% if "@" in duzenlenen.username %}
+    <p class="yardim">Giriş adı{% if form.eposta_ile_giris %} (e-posta){% endif %}: <b>{{ duzenlenen.username }}</b>{% if form.eposta_ile_giris %} — e-posta değişirse giriş adı da değişir.{% endif %}</p>
+    {% else %}
     <p class="yardim">TC Kimlik No: <b>{{ duzenlenen.username }}</b> (değiştirilemez)</p>
+    {% endif %}
   {% endif %}
   {% if form.non_field_errors %}
     <div class="uyari">{% for e in form.non_field_errors %}<div>⚠️ {{ e }}</div>{% endfor %}</div>
@@ -26,6 +30,7 @@
           <div class="alan {% if field.field.widget.input_type == 'checkbox' %}onay-alan tam{% endif %}">
             <label for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
+            {% if field.help_text %}<div class="yardim">{{ field.help_text }}</div>{% endif %}
             {% for e in field.errors %}<div class="hata">{{ e }}</div>{% endfor %}
           </div>
         {% endfor %}

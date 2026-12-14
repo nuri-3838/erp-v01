@@ -406,6 +406,13 @@
     .pg-iskele i:nth-child(7){height:52%}
     .pg-iskele i:nth-child(4){ background:linear-gradient(180deg, var(--turuncu-acik) 0%, var(--turuncu) 100%); opacity:.5; }
   </style>
+  <script>
+  // Akıllı aramalarda ortak katlama: büyük/küçük harf + Türkçe karakter duyarsız ("istanbul" → İSTANBUL, "sirbistan" → SIRBİSTAN).
+  window.aramaKatla = function(s){
+    var harf = {'ı':'i','ç':'c','ğ':'g','ö':'o','ş':'s','ü':'u','â':'a','î':'i','û':'u'};
+    return String(s || '').toLocaleLowerCase('tr').replace(/[ıçğöşüâîû]/g, function(c){ return harf[c]; });
+  };
+  </script>
 </head>
 <body>
   {% if user.is_authenticated %}<input type="checkbox" id="yan-ac" hidden>{% endif %}

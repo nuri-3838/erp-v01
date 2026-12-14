@@ -144,7 +144,7 @@ class TeklifSiparisXlsxTest(TestCase):
         ts = self._teklif_olustur()
         r = self._xlsx(ts, "en")
         self.assertEqual(r.status_code, 200)
-        self.assertIn(f'filename="{ts.belge_no}_MUSTERI XLSX.xlsx"', r["Content-Disposition"])
+        self.assertIn(f'filename="{ts.belge_no}_MUSTERI XLSX_EN.xlsx"', r["Content-Disposition"])
         ws, baslik, satirlar = self._sayfa(r)
         self.assertEqual([ws.cell(baslik, c).value for c in range(1, 8)],
                          ["Model Code", "Product Name", "Pcs/Pkg", "Qty", "Net Unit Price (TRY)", "Unit Gross KG", "Unit CBM"])
@@ -241,10 +241,11 @@ class TeklifSiparisXlsxTest(TestCase):
             self.assertEqual(r["Content-Type"], "application/pdf")
             cd = r["Content-Disposition"]
             self.assertTrue(cd.startswith("attachment;"), cd)                                              # sekmede açılmaz, iner
-            self.assertIn(f'filename="{ts.belge_no}_{self.ASCII_UNVAN}.pdf"', cd)                          # Türkçe harf SİLİNMEZ, çevrilir: GOKRAY PLASTIK INSAAT
+            ek = "_EN" if dil == "en" else ""
+            self.assertIn(f'filename="{ts.belge_no}_{self.ASCII_UNVAN}{ek}.pdf"', cd)                      # Türkçe harf SİLİNMEZ, çevrilir: GOKRAY PLASTIK INSAAT
             self.assertIn("GOKRAY PLASTIK INSAAT", cd)
             self.assertNotIn("..pdf", cd)                                                                  # 'ŞTİ.' + '.pdf' → '..pdf' olmaz
-            self.assertIn(f"filename*=UTF-8''{quote(f'{ts.belge_no}_{self.UNVAN_TR[:-1]}.pdf', safe='')}", cd)   # Türkçe asıl ad (sondaki nokta atılmış)
+            self.assertIn(f"filename*=UTF-8''{quote(f'{ts.belge_no}_{self.UNVAN_TR[:-1]}{ek}.pdf', safe='')}", cd)   # Türkçe asıl ad (sondaki nokta atılmış)
             cd.encode("latin-1")
 
     def test_pdf_goruntule_inline_ayni_ad(self):
@@ -313,7 +314,7 @@ class TeklifSiparisXlsxTest(TestCase):
         ts = self._belge("SIPARIS", "SIP-XL-1", [(self.a21, "4", "350", "5")])
         r = self._xlsx(ts, "en")
         self.assertEqual(r.status_code, 200)
-        self.assertIn('filename="SIP-XL-1_MUSTERI XLSX.xlsx"', r["Content-Disposition"])
+        self.assertIn('filename="SIP-XL-1_MUSTERI XLSX_EN.xlsx"', r["Content-Disposition"])
         ws, baslik, satirlar = self._sayfa(r)
         self.assertEqual(len(satirlar), 1)
         self.assertEqual(Decimal(str(satirlar[0][4])), Decimal("332.5"))
@@ -333,3 +334,26 @@ class TeklifSiparisXlsxTest(TestCase):
         self.assertEqual((satirlar[0][2], Decimal(str(satirlar[0][3]))), (2, Decimal("100")))                         # alışta: [model, ad, adet, net, kg, cbm]
         d = self.client.get(reverse("core:teklif_siparis_detay", args=[ts.pk]))
         self.assertContains(d, "📊 Excel")
+
+    def test_tum_belge_turlerinde_en_adi_eklenir_tr_degismez(self):
+        turler = (("TEKLIF", "SATIS"), ("PROFORMA", "SATIS"), ("SIPARIS", "SATIS"), ("IRSALIYE", "SATIS"),
+                  ("TEKLIF", "ALIS"), ("SIPARIS", "ALIS"), ("IRSALIYE", "ALIS"))
+        for i, (tur, yon) in enumerate(turler):
+            no = f"BLG-{i}"
+            ts = self._belge(tur, no, [(self.a21, "2", "100", "0")], yon=yon)
+            self.client.force_login(self.yon)
+            for uz, yol in (("pdf", "core:teklif_siparis_pdf"), ("xlsx", "core:teklif_siparis_xlsx")):
+                url = reverse(yol, args=[ts.pk])
+                for sorgu, ek in (("", ""), ("?dil=tr", ""), ("?dil=en", "_EN")):
+                    with self.subTest(tur=tur, yon=yon, uz=uz, sorgu=sorgu):
+                        r = self.client.get(url + sorgu)
+                        self.assertEqual(r.status_code, 200)
+                        self.assertTrue(r["Content-Disposition"].startswith("attachment;"))
+                        self.assertIn(f'filename="{no}_MUSTERI XLSX{ek}.{uz}"', r["Content-Disposition"])
+
+    def test_en_goruntule_inline_kalir_ayni_ad(self):
+        ts = self._belge("PROFORMA", "SSP-2026-0007", [(self.a21, "2", "100", "0")])
+        self.client.force_login(self.yon)
+        r = self.client.get(reverse("core:teklif_siparis_pdf", args=[ts.pk]) + "?dil=en&goruntule=1")
+        self.assertTrue(r["Content-Disposition"].startswith("inline;"))
+        self.assertIn('filename="SSP-2026-0007_MUSTERI XLSX_EN.pdf"', r["Content-Disposition"])
