@@ -458,6 +458,10 @@ class StokForm(forms.Form):
         widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "örn. Aluminium"}))
     basamak_sayisi = forms.IntegerField(
         label="Basamak Sayısı", required=False, min_value=0)
+    basamak_gosterim = forms.CharField(
+        label="Basamak Gösterimi", max_length=20, required=False,
+        help_text="İsteğe bağlı. Doluysa tekliflerde Basamak yerine bu metin yazılır.",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "örn. 2+2, 4+1"}))
     yukseklik = TRDecimalField(label="Yükseklik (cm)", basamak=1, required=False)
     acik_derinlik = TRDecimalField(label="Açık Derinlik (cm)", basamak=1, required=False)
     taban_genisligi = TRDecimalField(

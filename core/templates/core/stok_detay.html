@@ -311,11 +311,13 @@
     </div>
     {% endif %}
 
-    {% if stok.basamak_sayisi is not None or stok.yukseklik is not None or stok.acik_derinlik is not None or stok.taban_genisligi is not None or stok.kapali_boy is not None or stok.agirlik is not None or stok.azami_yuk is not None %}
+    {% if stok.basamak_sayisi is not None or stok.basamak_gosterim or stok.yukseklik is not None or stok.acik_derinlik is not None or stok.taban_genisligi is not None or stok.kapali_boy is not None or stok.agirlik is not None or stok.azami_yuk is not None %}
     <h3 class="alt-baslik">Ölçüler ve Kapasite</h3>
     <div class="kv">
       {% if stok.basamak_sayisi is not None %}<div class="satir"><span class="et">Basamak Sayısı</span>
         <span class="dg mono">{{ stok.basamak_sayisi }}</span></div>{% endif %}
+      {% if stok.basamak_gosterim %}<div class="satir"><span class="et">Basamak Gösterimi</span>
+        <span class="dg mono">{{ stok.basamak_gosterim }}</span></div>{% endif %}
       {% if stok.yukseklik is not None %}<div class="satir"><span class="et">Yükseklik</span>
         <span class="dg"><span class="mono">{{ stok.yukseklik|tr_kur:1 }}</span> cm</span></div>{% endif %}
       {% if stok.acik_derinlik is not None %}<div class="satir"><span class="et">Açık Derinlik</span>
@@ -345,7 +347,7 @@
     </div>
     {% endif %}
 
-    {% if not stok.model_kodu and not stok.ad_en and not stok.hs_kodu and not stok.materyal and not stok.materyal_en and stok.basamak_sayisi is None and stok.yukseklik is None and stok.acik_derinlik is None and stok.taban_genisligi is None and stok.kapali_boy is None and stok.agirlik is None and stok.azami_yuk is None and stok.cbm is None and stok.yukleme_20dc is None and stok.yukleme_40hq is None and stok.yukleme_tir is None %}
+    {% if not stok.model_kodu and not stok.ad_en and not stok.hs_kodu and not stok.materyal and not stok.materyal_en and stok.basamak_sayisi is None and not stok.basamak_gosterim and stok.yukseklik is None and stok.acik_derinlik is None and stok.taban_genisligi is None and stok.kapali_boy is None and stok.agirlik is None and stok.azami_yuk is None and stok.cbm is None and stok.yukleme_20dc is None and stok.yukleme_40hq is None and stok.yukleme_tir is None %}
       <p class="ozet-bos" style="margin:0">Teknik özellik girilmemiş.
         <a href="{% url 'core:stok_duzenle' stok.pk %}">Düzenleyerek ekleyin</a>.</p>
     {% endif %}

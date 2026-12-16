@@ -207,6 +207,12 @@
           {% for e in form.basamak_sayisi.errors %}<div class="hata">{{ e }}</div>{% endfor %}
         </div>
         <div class="alan">
+          <label for="{{ form.basamak_gosterim.id_for_label }}">Basamak Gösterimi</label>
+          {{ form.basamak_gosterim }}
+          {% for e in form.basamak_gosterim.errors %}<div class="hata">{{ e }}</div>{% endfor %}
+          <p class="yardim">{{ form.basamak_gosterim.help_text }}</p>
+        </div>
+        <div class="alan">
           <label for="{{ form.yukseklik.id_for_label }}">Yükseklik (cm)</label>
           {{ form.yukseklik }}
           {% for e in form.yukseklik.errors %}<div class="hata">{{ e }}</div>{% endfor %}

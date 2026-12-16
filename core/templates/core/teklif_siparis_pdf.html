@@ -165,7 +165,7 @@
           {% if k.stok.model_kodu %}<span class="teknik-model">{{ k.stok.model_kodu }}</span>{% endif %}{% if ts.yon == "ALIS" %}{{ k.stok.ad_satinalma }}{% else %}{{ k.stok.ad }}{% endif %}
         </div>
         <div class="teknik-grid">
-          {% if k.stok.basamak_sayisi is not None %}<div class="ts"><span class="et">Basamak Sayısı</span><span class="dg">{{ k.stok.basamak_sayisi }}</span></div>{% endif %}
+          {% if k.stok.basamak_gosterim %}<div class="ts"><span class="et">Basamak Sayısı</span><span class="dg">{{ k.stok.basamak_gosterim }}</span></div>{% elif k.stok.basamak_sayisi is not None %}<div class="ts"><span class="et">Basamak Sayısı</span><span class="dg">{{ k.stok.basamak_sayisi }}</span></div>{% endif %}
           {% if k.stok.yukseklik is not None %}<div class="ts"><span class="et">Yükseklik</span><span class="dg">{{ k.stok.yukseklik|tr_kur:1 }} cm</span></div>{% endif %}
           {% if k.stok.acik_derinlik is not None %}<div class="ts"><span class="et">Açık Derinlik</span><span class="dg">{{ k.stok.acik_derinlik|tr_kur:1 }} cm</span></div>{% endif %}
           {% if k.stok.taban_genisligi is not None %}<div class="ts"><span class="et">Taban Genişliği</span><span class="dg">{{ k.stok.taban_genisligi|tr_kur:1 }} cm</span></div>{% endif %}

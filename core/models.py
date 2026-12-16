@@ -703,6 +703,10 @@ class Stok(TemelModel):
         "materyal (İngilizce)", max_length=100, blank=True, default="")
     basamak_sayisi = models.PositiveIntegerField(
         "basamak sayısı", null=True, blank=True)
+    # Teklif/PDF'te elle yazılan basamak metni (örn. "2+2", "4+1"). DOLUYSA basamak_sayisi'ndan
+    # türetilen gösterimin YERİNE geçer; boşsa eski davranış (bkz. core.views._basamak_goster).
+    basamak_gosterim = models.CharField(
+        "basamak gösterimi", max_length=20, blank=True, default="")
     yukseklik = models.DecimalField(
         "yükseklik (cm)", max_digits=8, decimal_places=1, null=True, blank=True)
     acik_derinlik = models.DecimalField(

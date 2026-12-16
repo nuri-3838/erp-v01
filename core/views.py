@@ -1227,6 +1227,7 @@ def stok_ekle(request):
                     hs_kodu=cd.get("hs_kodu"), materyal=cd.get("materyal"),
                     materyal_en=cd.get("materyal_en"),
                     basamak_sayisi=cd.get("basamak_sayisi"),
+                    basamak_gosterim=cd.get("basamak_gosterim"),
                     yukseklik=cd.get("yukseklik"), acik_derinlik=cd.get("acik_derinlik"),
                     taban_genisligi=cd.get("taban_genisligi"),
                     kapali_boy=cd.get("kapali_boy"), agirlik=cd.get("agirlik"),
@@ -1279,6 +1280,7 @@ def stok_duzenle(request, pk):
                     hs_kodu=cd.get("hs_kodu"), materyal=cd.get("materyal"),
                     materyal_en=cd.get("materyal_en"),
                     basamak_sayisi=cd.get("basamak_sayisi"),
+                    basamak_gosterim=cd.get("basamak_gosterim"),
                     yukseklik=cd.get("yukseklik"), acik_derinlik=cd.get("acik_derinlik"),
                     taban_genisligi=cd.get("taban_genisligi"),
                     kapali_boy=cd.get("kapali_boy"), agirlik=cd.get("agirlik"),
@@ -1308,7 +1310,7 @@ def stok_duzenle(request, pk):
             "satis_urunu": stok.satis_urunu, "model_kodu": stok.model_kodu,
             "ad_en": stok.ad_en, "hs_kodu": stok.hs_kodu,
             "materyal": stok.materyal, "materyal_en": stok.materyal_en,
-            "basamak_sayisi": stok.basamak_sayisi,
+            "basamak_sayisi": stok.basamak_sayisi, "basamak_gosterim": stok.basamak_gosterim,
             "yukseklik": stok.yukseklik, "acik_derinlik": stok.acik_derinlik,
             "taban_genisligi": stok.taban_genisligi, "kapali_boy": stok.kapali_boy,
             "agirlik": stok.agirlik, "azami_yuk": stok.azami_yuk, "cbm": stok.cbm,
@@ -4468,7 +4470,11 @@ def _pdf_gorsel_b64(gorsel, arkaplan=(255, 255, 255)):
 def _basamak_goster(stok):
     """Basamak sayısı gösterimi: Çift Çıkışlı (model_kodu 'C' + iki eş rakam, ör. 'C66')
     ürünlerde toplam yerine 'X+X' (ör. '6+6') — model_kodu daha güvenilir kaynak, ayrı taraf
-    sayısını basamak_sayisi'nden (12) türetmeye çalışmak yerine doğrudan koddan okunur."""
+    sayısını basamak_sayisi'nden (12) türetmeye çalışmak yerine doğrudan koddan okunur.
+    Stok kartında elle yazılmış ``basamak_gosterim`` ("2+2", "4+1"…) DOLUYSA her şeyden önce gelir."""
+    elle = (getattr(stok, "basamak_gosterim", "") or "").strip()
+    if elle:
+        return elle
     if stok.basamak_sayisi is None:
         return None
     kod = (stok.model_kodu or "").upper()
